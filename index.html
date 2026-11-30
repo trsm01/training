@@ -876,9 +876,9 @@ if (g && g.key !== lastGroupKey) {
 header = `<div class="flex items-center gap-2 pt-2 pb-0.5"><span class="w-2 h-2 rounded-full shrink-0" style="background:${g.color}"></span><span class="text-[11px] font-black tracking-wider" style="color:${g.color}">${g.label}</span><span class="flex-1 h-px bg-neutral-900/[0.06]"></span></div>`;
 }
 lastGroupKey = g ? g.key : lastGroupKey;
-const nextKey = i + 1 < ex.sets.length ? (setGroupOf(ex.sets[i + 1]) || {}).key : undefined;
-const segEnd = i === ex.sets.length - 1 || nextKey !== (g || {}).key;
-const groupAdd = (g && segEnd) ? `<div class="flex justify-end pt-0.5"><button onclick="addSetToGroup('${ex.id}', '${g.key}')" class="flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-full transition-all active:scale-95" style="color:${g.color}; background:${g.tint}"><i data-lucide="plus" class="w-3.5 h-3.5"></i>セットを追加</button></div>` : '';
+const groupLastIdx = {};
+ex.sets.forEach((s2, j) => { const g2 = setGroupOf(s2); if (g2) groupLastIdx[g2.key] = j; });
+const groupAdd = (g && groupLastIdx[g.key] === i) ? `<div class="flex justify-end pt-0.5"><button onclick="addSetToGroup('${ex.id}', '${g.key}')" class="flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-full transition-all active:scale-95" style="color:${g.color}; background:${g.tint}"><i data-lucide="plus" class="w-3.5 h-3.5"></i>セットを追加</button></div>` : '';
 return header + `
 <div class="set-row flex items-center gap-2 p-2 rounded-2xl border border-neutral-900/[0.06]" data-ex-id="${ex.id}" data-set-id="${set.id}" style="background:${g ? g.tint : '#f7f6f2'}; border-left: 3px solid ${g ? g.color : 'rgba(24,24,32,0.12)'}">
 <div class="w-6 text-center font-black text-neutral-500 text-sm tnum shrink-0">${i + 1}</div>
@@ -1093,8 +1093,11 @@ lpPending = { x: e.clientX, y: e.clientY };
 clearTimeout(lpTimer);
 lpTimer = setTimeout(() => {
 const rows = [...recordContent.querySelectorAll(`.set-row[data-ex-id="${row.dataset.exId}"]`)];
-setDrag = { row, exId: row.dataset.exId, setId: row.dataset.setId, startY: e.clientY, lastY: e.clientY, centers: rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), selfIdx: rows.indexOf(row) };
+setDrag = { row, rows, exId: row.dataset.exId, setId: row.dataset.setId, startY: e.clientY, lastY: e.clientY, targetIdx: rows.indexOf(row), slotH: row.offsetHeight + 8, centers: rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), selfIdx: rows.indexOf(row) };
 row.classList.add('drag-active');
+row.style.opacity = '0.55';
+row.style.zIndex = '30';
+rows.forEach(r => { if (r !== row) r.style.transition = 'transform 0.18s ease'; });
 document.body.classList.add('dragging-sets');
 if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 if (navigator.vibrate) navigator.vibrate(30);
@@ -1103,8 +1106,20 @@ if (navigator.vibrate) navigator.vibrate(30);
 recordContent.addEventListener('pointermove', (e) => {
 if (setDrag) {
 e.preventDefault();
-setDrag.row.style.transform = `translateY(${e.clientY - setDrag.startY}px)`;
-setDrag.lastY = e.clientY;
+const d = setDrag;
+d.row.style.transform = `translateY(${e.clientY - d.startY}px)`;
+d.lastY = e.clientY;
+const finalCenter = d.centers[d.selfIdx] + (e.clientY - d.startY);
+const others = d.centers.filter((_, i) => i !== d.selfIdx);
+const t = others.filter(c => c < finalCenter).length;
+d.targetIdx = t;
+d.rows.forEach((r, j) => {
+if (j === d.selfIdx) return;
+let shift = 0;
+if (d.selfIdx < j && j <= t) shift = -d.slotH;
+else if (t <= j && j < d.selfIdx) shift = d.slotH;
+r.style.transform = shift ? `translateY(${shift}px)` : '';
+});
 } else if (lpPending) {
 if (Math.abs(e.clientX - lpPending.x) > 10 || Math.abs(e.clientY - lpPending.y) > 10) { clearTimeout(lpTimer); lpPending = null; }
 }
@@ -1117,13 +1132,13 @@ const d = setDrag;
 setDrag = null;
 d.row.classList.remove('drag-active');
 d.row.style.transform = '';
+d.row.style.opacity = '';
+d.row.style.zIndex = '';
+d.rows.forEach(r => { r.style.transform = ''; r.style.transition = ''; });
 document.body.classList.remove('dragging-sets');
 lastDragEndAt = Date.now();
 if (commit) {
-const finalCenter = d.centers[d.selfIdx] + (d.lastY - d.startY);
-const others = d.centers.filter((_, i) => i !== d.selfIdx);
-const toIdx = others.filter(c => c < finalCenter).length;
-if (moveSetToIndex(d.exId, d.setId, toIdx)) { renderRecord(); lucide.createIcons(); }
+if (moveSetToIndex(d.exId, d.setId, d.targetIdx)) { renderRecord(); lucide.createIcons(); }
 }
 };
 recordContent.addEventListener('pointerup', () => finishSetDrag(true));
