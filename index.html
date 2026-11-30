@@ -44,6 +44,9 @@
     .cal-selected { background: var(--accent) !important; color: #ffffff !important; box-shadow: 0 8px 20px -8px rgba(46,58,92,.45); }
     .cal-selected .cal-vol { color: rgba(255,255,255,.75) !important; }
     ::selection { background: rgba(46,58,92,.16); }
+    .set-row { position: relative; }
+    .set-row.drag-active { box-shadow: 0 14px 30px -10px rgba(24,24,32,.35); opacity: .96; touch-action: none; }
+    .dragging-sets, .dragging-sets * { user-select: none !important; -webkit-user-select: none !important; }
   </style>
 </head>
 <body class="text-neutral-900 antialiased">
@@ -802,6 +805,43 @@ function removeExercise(exId) { exercises = exercises.filter(ex => ex.id!== exId
 function addSet(exId) { const ex = exercises.find(e => e.id === exId); if (ex) { ex.sets.push(createEmptySet()); renderRecord(); lucide.createIcons();}}
 function removeSet(exId, setId) { const ex = exercises.find(e => e.id === exId); if (ex) { ex.sets = ex.sets.filter(s => s.id!== setId); renderRecord(); lucide.createIcons();}}
 
+function nextGroupMemo(ex, groupKey, src) {
+if (groupKey === 'up') return 'アップ';
+if (groupKey === 'rm') return '1RM確認';
+if (groupKey === 'm1' || groupKey === 'm2') {
+const n = groupKey === 'm1' ? 1 : 2;
+let maxC = 0;
+ex.sets.forEach(s => { const mm = (s.memo || '').match(new RegExp('メイン(?:\\+2\\.5)?\\s*' + n + '-(\\d+)')); if (mm) maxC = Math.max(maxC, parseInt(mm[1], 10)); });
+const c = maxC + 1;
+let suffix = '';
+if (c < 4) suffix = '（20秒）';
+else if (c === 4 && n === 1) suffix = '（5分）';
+return 'メイン' + n + '-' + c + suffix;
+}
+return src.memo || '';
+}
+function addSetToGroup(exId, groupKey) {
+const ex = exercises.find(e => e.id === exId);
+if (!ex) return;
+const idxs = ex.sets.map((s, i) => { const g = setGroupOf(s); return (g && g.key === groupKey) ? i : -1; }).filter(i => i >= 0);
+if (!idxs.length) { addSet(exId); return; }
+const lastIdx = idxs[idxs.length - 1];
+const src = ex.sets[lastIdx];
+ex.sets.splice(lastIdx + 1, 0, { id: generateUUID(), weight: src.weight, reps: src.reps, memo: nextGroupMemo(ex, groupKey, src) });
+renderRecord();
+lucide.createIcons();
+}
+function moveSetToIndex(exId, setId, toIdx) {
+const ex = exercises.find(e => e.id === exId);
+if (!ex) return false;
+const from = ex.sets.findIndex(s => s.id === setId);
+if (from < 0) return false;
+const item = ex.sets.splice(from, 1)[0];
+const clamped = Math.max(0, Math.min(toIdx, ex.sets.length));
+ex.sets.splice(clamped, 0, item);
+return from !== clamped;
+}
+
 function setGroupOf(set) {
 const m = set.memo || '';
 if (m.startsWith('アップ')) return { key: 'up', label: 'アップ', color: '#8a8a93', tint: 'rgba(24,24,32,0.03)' };
@@ -836,15 +876,18 @@ if (g && g.key !== lastGroupKey) {
 header = `<div class="flex items-center gap-2 pt-2 pb-0.5"><span class="w-2 h-2 rounded-full shrink-0" style="background:${g.color}"></span><span class="text-[11px] font-black tracking-wider" style="color:${g.color}">${g.label}</span><span class="flex-1 h-px bg-neutral-900/[0.06]"></span></div>`;
 }
 lastGroupKey = g ? g.key : lastGroupKey;
+const nextKey = i + 1 < ex.sets.length ? (setGroupOf(ex.sets[i + 1]) || {}).key : undefined;
+const segEnd = i === ex.sets.length - 1 || nextKey !== (g || {}).key;
+const groupAdd = (g && segEnd) ? `<div class="flex justify-end pt-0.5"><button onclick="addSetToGroup('${ex.id}', '${g.key}')" class="flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-full transition-all active:scale-95" style="color:${g.color}; background:${g.tint}"><i data-lucide="plus" class="w-3.5 h-3.5"></i>セットを追加</button></div>` : '';
 return header + `
-<div class="flex items-center gap-2 p-2 rounded-2xl border border-neutral-900/[0.06]" style="background:${g ? g.tint : '#f7f6f2'}; border-left: 3px solid ${g ? g.color : 'rgba(24,24,32,0.12)'}">
+<div class="set-row flex items-center gap-2 p-2 rounded-2xl border border-neutral-900/[0.06]" data-ex-id="${ex.id}" data-set-id="${set.id}" style="background:${g ? g.tint : '#f7f6f2'}; border-left: 3px solid ${g ? g.color : 'rgba(24,24,32,0.12)'}">
 <div class="w-6 text-center font-black text-neutral-500 text-sm tnum shrink-0">${i + 1}</div>
 <input type="number" inputmode="decimal" placeholder="kg" data-ex-id="${ex.id}" data-set-id="${set.id}" data-field="weight" value="${escapeHtml(set.weight)}" class="update-set w-[4.2rem] sm:w-20 p-2.5 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 shrink-0" />
 <input type="number" inputmode="numeric" placeholder="回" data-ex-id="${ex.id}" data-set-id="${set.id}" data-field="reps" value="${escapeHtml(set.reps)}" class="update-set w-[3.6rem] sm:w-[4.5rem] p-2.5 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 shrink-0" />
 <div id="1rm-${set.id}" class="w-11 text-center font-black text-[#2e3a5c] shrink-0 text-xs tnum">${calculate1RM(set.weight, set.reps) || '—'}</div>
 <input type="text" placeholder="メモ" data-ex-id="${ex.id}" data-set-id="${set.id}" data-field="memo" value="${escapeHtml(set.memo)}" class="update-set flex-1 p-2.5 bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 text-sm min-w-[52px]" />
 <button onclick="removeSet('${ex.id}', '${set.id}')" class="p-1 text-neutral-500 hover:text-red-400 shrink-0"><i data-lucide="x" class="w-5 h-5"></i></button>
-</div>`;
+</div>` + groupAdd;
 }).join('');
 html += `
 <div class="glass rounded-[1.75rem] p-4 sm:p-5 space-y-3.5">
@@ -1037,6 +1080,55 @@ else { ex.name = e.target.value; if (ex.sets.every(s => !parseFloat(s.weight) &&
 recordDate = e.target.value;
 }
 });
+// ===== SET LONG-PRESS DRAG REORDER =====
+let lpTimer = null;
+let lpPending = null;
+let setDrag = null;
+let lastDragEndAt = 0;
+recordContent.addEventListener('pointerdown', (e) => {
+if (e.target.closest('button') || e.target.closest('select')) return;
+const row = e.target.closest('.set-row');
+if (!row) return;
+lpPending = { x: e.clientX, y: e.clientY };
+clearTimeout(lpTimer);
+lpTimer = setTimeout(() => {
+const rows = [...recordContent.querySelectorAll(`.set-row[data-ex-id="${row.dataset.exId}"]`)];
+setDrag = { row, exId: row.dataset.exId, setId: row.dataset.setId, startY: e.clientY, lastY: e.clientY, centers: rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), selfIdx: rows.indexOf(row) };
+row.classList.add('drag-active');
+document.body.classList.add('dragging-sets');
+if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+if (navigator.vibrate) navigator.vibrate(30);
+}, 400);
+});
+recordContent.addEventListener('pointermove', (e) => {
+if (setDrag) {
+e.preventDefault();
+setDrag.row.style.transform = `translateY(${e.clientY - setDrag.startY}px)`;
+setDrag.lastY = e.clientY;
+} else if (lpPending) {
+if (Math.abs(e.clientX - lpPending.x) > 10 || Math.abs(e.clientY - lpPending.y) > 10) { clearTimeout(lpTimer); lpPending = null; }
+}
+});
+const finishSetDrag = (commit) => {
+clearTimeout(lpTimer);
+lpPending = null;
+if (!setDrag) return;
+const d = setDrag;
+setDrag = null;
+d.row.classList.remove('drag-active');
+d.row.style.transform = '';
+document.body.classList.remove('dragging-sets');
+lastDragEndAt = Date.now();
+if (commit) {
+const finalCenter = d.centers[d.selfIdx] + (d.lastY - d.startY);
+const others = d.centers.filter((_, i) => i !== d.selfIdx);
+const toIdx = others.filter(c => c < finalCenter).length;
+if (moveSetToIndex(d.exId, d.setId, toIdx)) { renderRecord(); lucide.createIcons(); }
+}
+};
+recordContent.addEventListener('pointerup', () => finishSetDrag(true));
+recordContent.addEventListener('pointercancel', () => finishSetDrag(false));
+recordContent.addEventListener('click', (e) => { if (Date.now() - lastDragEndAt < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
 changeView('HOME');
 });
 </script>
