@@ -731,7 +731,7 @@ const max = declaredMaxOf(name) || liftMax1RM(name);
 if (!max) return null;
 const mk = (pct, reps, memo) => ({ id: generateUUID(), weight: roundToPlate(max * pct), reps, memo });
 const warmups = [mk(0.40, 5, 'アップ'), mk(0.60, 3, 'アップ'), mk(0.75, 2, 'アップ'), mk(0.85, 1, '1RM確認')];
-let mainWeight = roundToPlate(max * 0.875);
+let mainWeight = roundToPlate(max * 0.85);
 let progressed = false;
 let progressedFrom = 0;
 const targetDate = (typeof recordDate !== 'undefined' && recordDate) ? recordDate : getLocalDateStr();
