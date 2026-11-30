@@ -725,13 +725,15 @@ logs.forEach(log => (log.exercises || []).filter(e => e.name === name).forEach(e
 return max;
 }
 function roundToPlate(w) { return Math.max(20, Math.round(w / 2.5) * 2.5); }
+function roundToHexBar(w) { if (!(w > 28)) return 28; return 28 + Math.floor((w - 28) / 2.5) * 2.5; }
 function templateSetsFor(name) {
 if (!BIG3_NAMES.includes(name)) return null;
 const max = declaredMaxOf(name) || liftMax1RM(name);
 if (!max) return null;
-const mk = (pct, reps, memo) => ({ id: generateUUID(), weight: roundToPlate(max * pct), reps, memo });
+const roundW = name === 'デッドリフト' ? roundToHexBar : roundToPlate;
+const mk = (pct, reps, memo) => ({ id: generateUUID(), weight: roundW(max * pct), reps, memo });
 const warmups = [mk(0.40, 5, 'アップ'), mk(0.60, 3, 'アップ'), mk(0.75, 2, 'アップ'), mk(0.85, 1, '1RM確認')];
-let mainWeight = roundToPlate(max * 0.85);
+let mainWeight = roundW(max * 0.85);
 let progressed = false;
 let progressedFrom = 0;
 const targetDate = (typeof recordDate !== 'undefined' && recordDate) ? recordDate : getLocalDateStr();
@@ -761,6 +763,7 @@ else if (uniformMain && prevMainWeight > mainWeight) mainWeight = prevMainWeight
 }
 }
 if (progressed) mainWeight = progressedFrom > 0 ? Math.max(mainWeight, progressedFrom + 2.5) : mainWeight + 2.5;
+if (name === 'デッドリフト') mainWeight = roundToHexBar(mainWeight);
 const mains = [];
 for (let s = 1; s <= 2; s++) {
 for (let c = 1; c <= 4; c++) {
