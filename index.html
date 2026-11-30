@@ -764,6 +764,7 @@ else if (uniformMain && prevMainWeight > mainWeight) mainWeight = prevMainWeight
 }
 if (progressed) mainWeight = progressedFrom > 0 ? Math.max(mainWeight, progressedFrom + 2.5) : mainWeight + 2.5;
 if (name === 'デッドリフト') mainWeight = roundToHexBar(mainWeight);
+if (warmups[3].weight === mainWeight) warmups[3].weight = roundW(max * 0.80);
 const mains = [];
 for (let s = 1; s <= 2; s++) {
 for (let c = 1; c <= 4; c++) {
