@@ -724,7 +724,7 @@ let max = 0;
 logs.forEach(log => (log.exercises || []).filter(e => e.name === name).forEach(e => (e.sets || []).forEach(s => { max = Math.max(max, calculate1RM(s.weight, s.reps)); })));
 return max;
 }
-function roundToPlate(w) { return Math.max(20, Math.round(w / 2.5) * 2.5); }
+function roundToPlate(w) { return Math.max(20, Math.floor(w / 2.5) * 2.5); }
 function roundToHexBar(w) { if (!(w > 28)) return 28; return 28 + Math.floor((w - 28) / 2.5) * 2.5; }
 function templateSetsFor(name) {
 if (!BIG3_NAMES.includes(name)) return null;
