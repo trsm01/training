@@ -210,6 +210,24 @@
 
   </div>
 
+    <div id="daytype-modal" class="fixed inset-0 bg-black/70 backdrop-blur-[2px] hidden flex items-end sm:items-center justify-center z-[60] p-4">
+      <div class="bg-white border border-neutral-900/[0.09] p-6 rounded-[1.75rem] max-w-md w-full shadow-2xl">
+        <div class="flex items-center gap-2 mb-2 font-black text-lg"><i data-lucide="layers" class="w-6 h-6 text-[#2e3a5c]"></i> <span id="daytype-modal-title">デーの種類を選択</span></div>
+        <p class="text-sm text-neutral-400 mb-4 leading-relaxed">この種目はクラスター何セットで実施しますか。選んだ内容はログのタイトルとして記録され、AIコーチへの依頼にも反映されます。</p>
+        <div class="space-y-3">
+          <button onclick="chooseDayType(2)" class="w-full text-left p-4 rounded-2xl border border-neutral-900/[0.09] hover:border-[#2e3a5c]/40 hover:bg-neutral-900/[0.04] transition-all flex flex-col gap-1">
+            <span class="font-black text-base">高強度デー</span>
+            <span class="text-xs text-neutral-400">クラスター2セット（メイン8ミニセット）でしっかり追い込む日</span>
+          </button>
+          <button onclick="chooseDayType(1)" class="w-full text-left p-4 rounded-2xl border border-neutral-900/[0.09] hover:border-[#2e3a5c]/40 hover:bg-neutral-900/[0.04] transition-all flex flex-col gap-1">
+            <span class="font-black text-base">軽強度デー</span>
+            <span class="text-xs text-neutral-400">クラスター1セット（メイン4ミニセット）で量を抑える日</span>
+          </button>
+        </div>
+        <button onclick="closeDayTypeModal()" class="w-full mt-4 py-3.5 bg-neutral-900/[0.05] font-bold text-neutral-700 rounded-2xl active:scale-[0.98] transition-all">キャンセル</button>
+      </div>
+    </div>
+
   <script>
     // ===== Storage (旧アプリと同一キー・同一形式。既存データはそのまま読める) =====
     const STORAGE_KEY = 'workout_tracker_data_v2';
@@ -301,6 +319,7 @@
       exercises: (log.exercises || []).map(ex => ({
         id: ex.id || generateUUID(),
         name: ex.name || '',
+        ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}),
         sets: (ex.sets || []).map(s => ({ id: s.id || generateUUID(), weight: s.weight ?? '', reps: s.reps ?? '', memo: s.memo ?? '' }))
       }))
     });
@@ -564,7 +583,7 @@
         const exHtml = log.exercises.map(ex => `
           <div>
             <div class="flex items-center justify-between mb-1">
-              <span class="font-black">${escapeHtml(ex.name)}</span>
+              <span class="font-black">${escapeHtml(ex.name)}${ex.clusterSets ? ` <span class="text-[10px] font-black px-2 py-0.5 rounded-full align-middle ${ex.clusterSets === 2 ? 'bg-[#2e3a5c] text-white' : 'bg-neutral-900/[0.06] text-neutral-500'}">${dayTypeLabel(ex.clusterSets)}</span>` : ''}</span>
               <span class="text-[10px] font-bold text-neutral-500">${ex.sets.length} sets</span>
             </div>
             <div class="space-y-1">
@@ -726,8 +745,37 @@ return max;
 }
 function roundToPlate(w) { return Math.max(20, Math.floor(w / 2.5) * 2.5); }
 function roundToHexBar(w) { if (!(w > 28)) return 28; return 28 + Math.floor((w - 28) / 2.5) * 2.5; }
-function templateSetsFor(name) {
+const dayTypeLabel = (n) => n === 1 ? '軽強度デー' : n === 2 ? '高強度デー' : '';
+let dayTypeTarget = null;
+function openDayTypeModal(target, name) {
+dayTypeTarget = target;
+const t = document.getElementById('daytype-modal-title');
+if (t) t.textContent = (name || '種目') + '：デーの種類を選択';
+document.getElementById('daytype-modal').classList.remove('hidden');
+lucide.createIcons();
+}
+function closeDayTypeModal() { dayTypeTarget = null; document.getElementById('daytype-modal').classList.add('hidden'); }
+function chooseDayType(n) {
+const target = dayTypeTarget;
+closeDayTypeModal();
+if (!target) return;
+if (target.mode === 'add') {
+exercises.push({ id: generateUUID(), name: target.name, clusterSets: n, sets: templateSetsFor(target.name, n) || setsFromHistory(target.name) });
+} else {
+const ex = exercises.find(e => e.id === target.exId);
+if (ex) {
+ex.clusterSets = n;
+const t = templateSetsFor(ex.name, n);
+if (t) ex.sets = t;
+else if (target.mode === 'apply') { renderRecord(); lucide.createIcons(); openMessageModal('自動入力できません', '申告MAXが未入力で、推定1RMの記録もまだないため、テンプレートを計算できません。ホームの「MAX入力」から申告MAXを設定できます。', 'error'); return; }
+}
+}
+renderRecord();
+lucide.createIcons();
+}
+function templateSetsFor(name, clusterCount) {
 if (!BIG3_NAMES.includes(name)) return null;
+const setCount = clusterCount === 1 ? 1 : 2;
 const max = declaredMaxOf(name) || liftMax1RM(name);
 if (!max) return null;
 const roundW = name === 'デッドリフト' ? roundToHexBar : roundToPlate;
@@ -766,11 +814,11 @@ if (progressed) mainWeight = progressedFrom > 0 ? Math.max(mainWeight, progresse
 if (name === 'デッドリフト') mainWeight = roundToHexBar(mainWeight);
 if (warmups[3].weight === mainWeight) warmups[3].weight = roundW(max * 0.80);
 const mains = [];
-for (let s = 1; s <= 2; s++) {
+for (let s = 1; s <= setCount; s++) {
 for (let c = 1; c <= 4; c++) {
 let memo = 'メイン' + s + '-' + c;
 if (c < 4) memo += '（20秒）';
-else if (s === 1) memo += '（5分）';
+else if (s < setCount) memo += '（5分）';
 if (s === 1 && c === 1 && progressed) memo = 'メイン+2.5 ' + s + '-' + c + '（20秒）';
 mains.push({ id: generateUUID(), weight: mainWeight, reps: 3, memo });
 }
@@ -780,7 +828,8 @@ return [...warmups, ...mains];
 function applyTemplate(exId) {
 const ex = exercises.find(e => e.id === exId);
 if (!ex) return;
-const sets = templateSetsFor(ex.name);
+if (ex.clusterSets !== 1 && ex.clusterSets !== 2) { openDayTypeModal({ mode: 'apply', exId }, ex.name); return; }
+const sets = templateSetsFor(ex.name, ex.clusterSets);
 if (!sets) { openMessageModal('自動入力できません', '申告MAXが未入力で、推定1RMの記録もまだないため、テンプレートを計算できません。ホームの「MAX入力」から申告MAXを設定できます。', 'error'); return; }
 ex.sets = sets;
 renderRecord();
@@ -800,7 +849,8 @@ if (name === CUSTOM_OPTION) {
 name = (document.getElementById('add-exercise-custom').value || '').trim();
 if (!name) { openMessageModal('入力エラー', '種目名を入力してください。', 'error'); return;}
 }
-exercises.push({ id: generateUUID(), name, sets: templateSetsFor(name) || setsFromHistory(name)});
+if (BIG3_NAMES.includes(name)) { openDayTypeModal({ mode: 'add', name }, name); return; }
+exercises.push({ id: generateUUID(), name, sets: setsFromHistory(name)});
 renderRecord();
 lucide.createIcons();
 }
@@ -903,6 +953,7 @@ ${isCustom? `<input type="text" placeholder="種目名を入力" data-ex-id="${e
 ${BIG3_NAMES.includes(ex.name) ? `<button onclick="applyTemplate('${ex.id}')" class="flex items-center gap-1 text-[11px] font-black text-[#2e3a5c] bg-[#2e3a5c]/[0.07] hover:bg-[#2e3a5c]/[0.12] px-2.5 py-2 rounded-full shrink-0 transition-all active:scale-95"><i data-lucide="calculator" class="w-4 h-4"></i>自動入力</button>` : ''}
 <button onclick="removeExercise('${ex.id}')" class="p-2 text-red-400 hover:bg-neutral-900/[0.05] rounded-full shrink-0"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
 </div>
+${BIG3_NAMES.includes(ex.name) && ex.clusterSets ? `<div><span class="inline-block text-[11px] font-black px-2.5 py-1 rounded-full ${ex.clusterSets === 2 ? 'bg-[#2e3a5c] text-white' : 'bg-neutral-900/[0.06] text-neutral-500'}">${dayTypeLabel(ex.clusterSets)}（クラスター${ex.clusterSets}セット）</span></div>` : ''}
 <div class="space-y-2">
 <div class="flex text-[9px] font-black tracking-wider text-neutral-500 px-1 gap-2">
 <div class="w-6 text-center">SET</div><div class="w-[4.2rem] sm:w-20 text-center">KG</div><div class="w-[3.6rem] sm:w-[4.5rem] text-center">REPS</div><div class="w-11 text-center">1RM</div><div class="flex-1 pl-1">MEMO</div>
@@ -922,7 +973,7 @@ ${EXERCISE_LIBRARY.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</
 </select>
 <input type="text" id="add-exercise-custom" placeholder="種目名を入力" class="hidden w-full p-3 bg-white border border-neutral-900/[0.09] rounded-xl font-bold focus:ring-2 focus:ring-[#2e3a5c]/40" />
 <button onclick="addExerciseFromPicker()" class="w-full py-3.5 bg-neutral-900 text-white font-black rounded-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i data-lucide="plus" class="w-5 h-5"></i> この種目を追加</button>
-<p class="text-[11px] text-neutral-500">Big3（スクワット／ベンチプレス／デッドリフト）は、申告MAX（未入力の種目は推定1RM）からアップとメインのテンプレートを自動入力します。それ以外の種目は前回のセット構成を引き継ぎます。</p>
+<p class="text-[11px] text-neutral-500">Big3（スクワット／ベンチプレス／デッドリフト）は、追加時に高強度デー（クラスター2セット）か軽強度デー（クラスター1セット）かを選び、申告MAX（未入力の種目は推定1RM）からアップとメインのテンプレートを自動入力します。それ以外の種目は前回のセット構成を引き継ぎます。</p>
 </div>
 
 <div class="rounded-[1.75rem] p-5 bg-white border border-neutral-900/[0.08] space-y-3">
@@ -941,7 +992,7 @@ const cleaned = exercises.map(ex => {
 let name = (ex.name || '').trim();
 const validSets = ex.sets.filter(s => s.weight!== '' || s.reps!== '');
 if (name === '' && validSets.length > 0) name = '名称未設定種目';
-return { id: ex.id, name, sets: validSets};
+return { id: ex.id, name, ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}), sets: validSets};
 }).filter(ex => ex.name!== '' && ex.sets.length > 0);
 
 if (!cleaned.length) { openMessageModal('入力エラー', '記録する内容がありません。（重量または回数を入力してください）', 'error'); return;}
@@ -971,9 +1022,11 @@ const { bench, squat, dead} = getBig3Max();
 const prompt = `あなたはNSCA-CSCS（ストレングス＆コンディショニングスペシャリスト）の資格を持つ、プロフェッショナルな高レベルトレーナーです。
 クライアントはクラスターセット法でトレーニングを行っています。メイン種目は「数レップごとに短い休息（レップ間休息）を挟むクラスター形式」で実施し、疲労を抑えながら高重量・高品質なレップを積み重ねることが狙いです。
 ログの見方：同一種目の連続したセットは、クラスターを構成する小セットとして解釈してください。メモ欄に休息時間やRPEなどが書かれている場合は、それも判断材料にしてください。
+各種目の clusterSets はその日のクラスターセット数です。2＝高強度デー（メイン2セットで追い込む日）、1＝軽強度デー（メイン1セットで意図的に量を抑えた日）です。軽強度デーは回復と技術維持が目的なので、セット数・総量が少ないことを否定的に評価せず、その日の目的に照らして評価してください。
 
 
 ・日付: ${recordDate}
+・デー種別: ${exercises.filter(e => e.clusterSets === 1 || e.clusterSets === 2).map(e => `${e.name}＝${dayTypeLabel(e.clusterSets)}（クラスター${e.clusterSets}セット）`).join('、') || '指定なし'}
 ・実施内容:
 ${JSON.stringify(currentLogData, null, 2)}
 
@@ -993,6 +1046,7 @@ ${JSON.stringify(pastLogs, null, 2)}
 - **良かった点**（疲労を抑えて高品質なレップを積めたか、神経系・運動生理学の観点から）
 - **改善点・懸念点**（後半クラスターでの出力低下の兆し、休息不足、重量設定の過不足、オーバートレーニングリスクなど）
 - ${periodization}期のクラスター構成として適正だったかを、具体的に客観評価してください。
+- 高強度デー／軽強度デーの別も踏まえて評価し、次回はどちらのデーにするのが適切かも提案してください。
 
 2. **次回の構成と日程のアドバイス**
 - 記録の日付（${recordDate}）とこれまでのトレーニング頻度・疲労蓄積度から、**次回は何日（YYYY-MM-DD）に実施するのが最適か**、推奨日を出してください。
@@ -1079,7 +1133,7 @@ if (e.target.matches('.ex-name-select')) {
 const ex = exercises.find(x => x.id === e.target.dataset.exId);
 if (!ex) return;
 if (e.target.value === CUSTOM_OPTION) { if (EXERCISE_LIBRARY.includes(ex.name)) ex.name = ''; renderRecord(); lucide.createIcons(); const inp = recordContent.querySelector(`.ex-name-custom[data-ex-id="${ex.id}"]`); if (inp) inp.focus();}
-else { ex.name = e.target.value; if (ex.sets.every(s => !parseFloat(s.weight) && !parseFloat(s.reps))) { const t = templateSetsFor(ex.name); if (t) ex.sets = t; } renderRecord(); lucide.createIcons();}
+else { ex.name = e.target.value; delete ex.clusterSets; renderRecord(); lucide.createIcons(); if (BIG3_NAMES.includes(ex.name) && ex.sets.every(s => !parseFloat(s.weight) && !parseFloat(s.reps))) openDayTypeModal({ mode: 'rename', exId: ex.id }, ex.name); }
 } else if (e.target.matches('#record-date-input')) {
 recordDate = e.target.value;
 }
