@@ -444,9 +444,9 @@
       const dec = { bench: declaredMaxOf('ベンチプレス'), squat: declaredMaxOf('スクワット'), dead: declaredMaxOf('デッドリフト') };
       const allDeclared = dec.bench > 0 && dec.squat > 0 && dec.dead > 0;
       const totalMain = allDeclared ? dec.bench + dec.squat + dec.dead : total;
-      const prCard = (label, data, decVal) => `
+      const prCard = (label, data, decVal, color) => `
         <div class="rounded-3xl bg-[#f7f6f2] border border-neutral-900/[0.07] p-3.5">
-          <div class="text-[10px] font-black tracking-[0.2em] text-neutral-400">${label}</div>
+          <div class="text-[10px] font-black tracking-[0.2em] text-neutral-400 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>${label}</div>
           <div class="mt-1.5 flex items-baseline gap-1.5">
             <span class="text-[9px] font-black text-neutral-400">実測</span>
             ${decVal > 0 ? `<span class="text-[1.3rem] leading-none font-black tnum">${decVal}<span class="text-[10px] font-bold text-neutral-500 ml-0.5">kg</span></span>` : '<span class="text-[1.1rem] leading-none font-black text-neutral-300">―</span>'}
@@ -466,7 +466,7 @@
             </div>
             <button onclick="openMaxModal()" class="flex items-center gap-1.5 text-[11px] font-black text-white bg-[#2e3a5c] px-3.5 py-2.5 rounded-full active:scale-95 transition-all shrink-0 shadow"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>MAX入力</button>
           </div>
-          <div class="grid grid-cols-3 gap-2.5">${prCard('BENCH', bench, dec.bench)}${prCard('SQUAT', squat, dec.squat)}${prCard('DEADLIFT', dead, dec.dead)}</div>
+          <div class="grid grid-cols-3 gap-2.5">${prCard('BENCH', bench, dec.bench, liftColorOf('ベンチプレス'))}${prCard('SQUAT', squat, dec.squat, liftColorOf('スクワット'))}${prCard('DEADLIFT', dead, dec.dead, liftColorOf('デッドリフト'))}</div>
         </section>`;
 
       // 直近10セッションのボリューム
@@ -502,7 +502,7 @@
             <span class="font-black">${prettyDate(log.date)}</span>
             <span class="text-[11px] font-bold text-neutral-400 tnum">総ボリューム ${sessionVolume(log).toLocaleString()} kg</span>
           </div>
-          <div class="text-sm text-neutral-400 truncate">${log.exercises.map(ex => escapeHtml(ex.name)).join(' ・ ')}</div>
+          <div class="text-sm text-neutral-400 truncate">${log.exercises.map(ex => (liftColorOf(ex.name) ? `<span class="inline-block w-1.5 h-1.5 rounded-full mr-1" style="background:${liftColorOf(ex.name)}"></span>` : '') + escapeHtml(ex.name)).join(' ・ ')}</div>
         </button>`).join('');
       document.getElementById('home-recent').innerHTML = `
         <section>
@@ -547,6 +547,7 @@
         const dayLogs = logsOn(dStr);
         const vol = dayLogs.reduce((a, l) => a + sessionVolume(l), 0);
         const hasSch = schedules.some(s => s.date === dStr);
+        const liftDots = LIFTS.filter(l => dayLogs.some(log => log.exercises.some(e => e.name.includes(l.name)))).map(l => `<span class="w-1.5 h-1.5 rounded-full" style="background:${l.color}"></span>`).join('');
         let cls = 'relative p-1.5 min-h-[3.3rem] rounded-2xl flex flex-col items-center justify-start cursor-pointer transition-all active:scale-95 ';
         if (dStr === selectedCalendarDate) cls += 'cal-selected ';
         else if (vol > 0) cls += (vol / maxVol >= 0.6 ? 'cal-has-strong ' : 'cal-has ');
@@ -556,10 +557,13 @@
           <div class="${cls}" onclick="selectedCalendarDate='${dStr}'; renderCalendar(); lucide.createIcons();">
             <span class="text-sm font-bold leading-tight">${d}</span>
             ${vol > 0 ? `<span class="cal-vol text-[8.5px] font-bold text-[#2e3a5c]/75 tnum mt-0.5">${Math.round(vol / 100) / 10}t</span>` : ''}
+            ${liftDots ? `<span class="flex gap-1 mt-0.5">${liftDots}</span>` : ''}
             ${hasSch ? '<span class="absolute bottom-1.5 w-1 h-1 rounded-full bg-sky-400"></span>' : ''}
           </div>`;
       }
-      html += `</div></section>`;
+      html += `</div>
+        <div class="flex items-center gap-4 px-1 mt-3">${LIFTS.map(l => `<span class="flex items-center gap-1.5 text-[10px] font-black text-neutral-500"><span class="w-2 h-2 rounded-full" style="background:${l.color}"></span>${l.name}</span>`).join('')}</div>
+      </section>`;
 
       // 選択日の詳細
       const dayLogs = logsOn(selectedCalendarDate);
@@ -583,12 +587,12 @@
         const exHtml = log.exercises.map(ex => `
           <div>
             <div class="flex items-center justify-between mb-1">
-              <span class="font-black">${escapeHtml(ex.name)}${ex.clusterSets ? ` <span class="text-[10px] font-black px-2 py-0.5 rounded-full align-middle ${ex.clusterSets === 2 ? 'bg-[#2e3a5c] text-white' : 'bg-neutral-900/[0.06] text-neutral-500'}">${dayTypeLabel(ex.clusterSets)}</span>` : ''}</span>
+              <span class="font-black flex items-center gap-1.5">${liftDotHtml(ex.name)}<span>${escapeHtml(ex.name)}${ex.clusterSets ? ` <span class="text-[10px] font-black px-2 py-0.5 rounded-full align-middle ${ex.clusterSets === 2 ? 'bg-[#2e3a5c] text-white' : 'bg-neutral-900/[0.06] text-neutral-500'}">${dayTypeLabel(ex.clusterSets)}</span>` : ''}</span></span>
               <span class="text-[10px] font-bold text-neutral-500">${ex.sets.length} sets</span>
             </div>
             <div class="space-y-1">
               ${ex.sets.map((s, i) => `
-                <div class="flex items-center gap-3 text-sm text-neutral-700 pl-2 border-l-2 border-neutral-900/[0.09]">
+                <div class="flex items-center gap-3 text-sm text-neutral-700 pl-2 border-l-2 border-neutral-900/[0.09]"${liftColorOf(ex.name) ? ` style="border-color:${liftColorOf(ex.name)}"` : ''}>
                   <span class="w-4 text-[10px] text-neutral-500 text-center tnum">${i + 1}</span>
                   <span class="font-bold tnum">${escapeHtml(s.weight)}kg <span class="font-normal text-xs text-neutral-500">×</span> ${escapeHtml(s.reps)}</span>
                   <span class="text-[10px] font-bold text-neutral-500">1RM ${calculate1RM(s.weight, s.reps) || '—'}</span>
@@ -738,6 +742,8 @@ return opts + `<option value="${CUSTOM_OPTION}" ${isCustom? 'selected': ''}>カ�
 }
 
 const BIG3_NAMES = ['スクワット', 'ベンチプレス', 'デッドリフト'];
+function liftColorOf(name) { if (!name) return null; const lift = LIFTS.find(l => name.includes(l.name)); return lift ? lift.color : null; }
+const liftDotHtml = (name, px) => { const c = liftColorOf(name); const s = px || 8; return c ? `<span class="inline-block rounded-full shrink-0" style="background:${c}; width:${s}px; height:${s}px"></span>` : ''; };
 function liftMax1RM(name) {
 let max = 0;
 logs.forEach(log => (log.exercises || []).filter(e => e.name === name).forEach(e => (e.sets || []).forEach(s => { max = Math.max(max, calculate1RM(s.weight, s.reps)); })));
@@ -944,8 +950,9 @@ return header + `
 </div>` + groupAdd;
 }).join('');
 html += `
-<div class="glass rounded-[1.75rem] p-4 sm:p-5 space-y-3.5">
+<div class="glass rounded-[1.75rem] p-4 sm:p-5 space-y-3.5"${liftColorOf(ex.name) ? ` style="border-left: 4px solid ${liftColorOf(ex.name)}"` : ''}>
 <div class="flex items-center gap-2">
+${liftDotHtml(ex.name, 10)}
 <div class="flex-1 min-w-0">
 <select data-ex-id="${ex.id}" class="ex-name-select w-full p-2.5 pr-9 bg-white border border-neutral-900/[0.09] rounded-xl font-black focus:ring-2 focus:ring-[#2e3a5c]/40" style="${selectStyle}">${exerciseOptionsHtml(ex.name)}</select>
 ${isCustom? `<input type="text" placeholder="種目名を入力" data-ex-id="${ex.id}" value="${escapeHtml(ex.name)}" class="ex-name-custom w-full mt-2 p-2.5 bg-white border border-neutral-900/[0.09] rounded-xl font-bold focus:ring-2 focus:ring-[#2e3a5c]/40" />`: ''}
