@@ -361,20 +361,21 @@
 
     // ===== BODYCOMP (体組成計ログ) =====
     const BODYCOMP_KEY = 'forge_bodycomp_v1';
-    let bodycomp = { heightCm: 0, entries: [] };
+    const DEFAULT_HEIGHT_CM = 178.5;
+    let bodycomp = { heightCm: DEFAULT_HEIGHT_CM, entries: [] };
     const normalizeBodycomp = (raw) => {
-      let d = { heightCm: 0, entries: [] };
-      try { d = typeof raw === 'string' ? JSON.parse(raw) : (raw || d); } catch (e) { d = { heightCm: 0, entries: [] }; }
+      let d = { heightCm: DEFAULT_HEIGHT_CM, entries: [] };
+      try { d = typeof raw === 'string' ? JSON.parse(raw) : (raw || d); } catch (e) { d = { heightCm: DEFAULT_HEIGHT_CM, entries: [] }; }
       const h = parseFloat(d.heightCm);
       const entries = Array.isArray(d.entries) ? d.entries : [];
       return {
-        heightCm: h > 0 ? h : 0,
+        heightCm: h > 0 ? h : DEFAULT_HEIGHT_CM,
         entries: entries.filter(e => e && e.date && parseFloat(e.weight) > 0 && !isNaN(parseFloat(e.bodyFat)) && parseFloat(e.bodyFat) >= 0 && parseFloat(e.bodyFat) < 100)
           .map(e => ({ id: e.id || generateUUID(), date: e.date, weight: parseFloat(e.weight), bodyFat: parseFloat(e.bodyFat), source: e.source || 'manual' }))
           .sort((a, b) => new Date(b.date) - new Date(a.date))
       };
     };
-    const loadBodycomp = () => { try { bodycomp = normalizeBodycomp(localStorage.getItem(BODYCOMP_KEY)); } catch (e) { bodycomp = { heightCm: 0, entries: [] }; } };
+    const loadBodycomp = () => { try { bodycomp = normalizeBodycomp(localStorage.getItem(BODYCOMP_KEY)); } catch (e) { bodycomp = { heightCm: DEFAULT_HEIGHT_CM, entries: [] }; } };
     const saveBodycomp = () => { try { localStorage.setItem(BODYCOMP_KEY, JSON.stringify(bodycomp)); } catch (e) { openMessageModal('保存エラー', '体組成データの保存に失敗しました。', 'error'); } };
     const bcLeanMass = (e) => e.weight * (1 - e.bodyFat / 100);
     const bcFFMI = (e) => { const h = bodycomp.heightCm / 100; return h > 0 ? bcLeanMass(e) / (h * h) : 0; };
