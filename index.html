@@ -93,6 +93,16 @@
       </main>
     </div>
 
+    <!-- ============ BODYCOMP ============ -->
+    <div id="view-bodycomp" class="hidden">
+      <header class="px-5 pt-10 pb-2">
+        <div class="text-[11px] font-black tracking-[0.35em] text-[#2e3a5c]">BODY COMPOSITION</div>
+        <h1 class="text-3xl font-black tracking-tight mt-1">体組成計ログ</h1>
+        <p class="text-xs text-neutral-500 mt-1.5">体重・体脂肪率を記録すると、除脂肪体重と除脂肪指数（FFMI）を自動で計算して推移を表示します。</p>
+      </header>
+      <main class="px-5 mt-4 space-y-5" id="bodycomp-content"></main>
+    </div>
+
     <!-- ============ RECORD ============ -->
     <div id="view-record" class="hidden">
       <header class="sticky top-0 z-20 bg-[#f6f5f1]/85 backdrop-blur-xl border-b border-neutral-900/[0.07] px-4 py-3 flex items-center justify-between">
@@ -146,6 +156,9 @@
         </button>
         <button onclick="changeView('TRENDS')" id="tab-TRENDS" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
           <i data-lucide="trending-up" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">推移</span>
+        </button>
+        <button onclick="changeView('BODYCOMP')" id="tab-BODYCOMP" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <i data-lucide="scale" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">体組成</span>
         </button>
         <button onclick="changeView('SETTINGS')" id="tab-SETTINGS" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
           <i data-lucide="settings" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">設定</span>
@@ -333,6 +346,7 @@
         const raw = localStorage.getItem(SCHEDULES_KEY);
         if (raw) schedules = JSON.parse(raw);
       } catch (e) { console.error('Schedule load error', e); }
+      loadBodycomp();
     };
 
     const saveData = () => {
@@ -344,6 +358,175 @@
         openMessageModal('保存エラー', 'データの保存に失敗しました。ブラウザの空き容量や設定を確認してください。', 'error');
       }
     };
+
+    // ===== BODYCOMP (体組成計ログ) =====
+    const BODYCOMP_KEY = 'forge_bodycomp_v1';
+    let bodycomp = { heightCm: 0, entries: [] };
+    const normalizeBodycomp = (raw) => {
+      let d = { heightCm: 0, entries: [] };
+      try { d = typeof raw === 'string' ? JSON.parse(raw) : (raw || d); } catch (e) { d = { heightCm: 0, entries: [] }; }
+      const h = parseFloat(d.heightCm);
+      const entries = Array.isArray(d.entries) ? d.entries : [];
+      return {
+        heightCm: h > 0 ? h : 0,
+        entries: entries.filter(e => e && e.date && parseFloat(e.weight) > 0 && !isNaN(parseFloat(e.bodyFat)) && parseFloat(e.bodyFat) >= 0 && parseFloat(e.bodyFat) < 100)
+          .map(e => ({ id: e.id || generateUUID(), date: e.date, weight: parseFloat(e.weight), bodyFat: parseFloat(e.bodyFat), source: e.source || 'manual' }))
+          .sort((a, b) => new Date(b.date) - new Date(a.date))
+      };
+    };
+    const loadBodycomp = () => { try { bodycomp = normalizeBodycomp(localStorage.getItem(BODYCOMP_KEY)); } catch (e) { bodycomp = { heightCm: 0, entries: [] }; } };
+    const saveBodycomp = () => { try { localStorage.setItem(BODYCOMP_KEY, JSON.stringify(bodycomp)); } catch (e) { openMessageModal('保存エラー', '体組成データの保存に失敗しました。', 'error'); } };
+    const bcLeanMass = (e) => e.weight * (1 - e.bodyFat / 100);
+    const bcFFMI = (e) => { const h = bodycomp.heightCm / 100; return h > 0 ? bcLeanMass(e) / (h * h) : 0; };
+    const bcSeries = (key) => [...bodycomp.entries].sort((a, b) => new Date(a.date) - new Date(b.date))
+      .map(e => ({ date: e.date, value: key === 'weight' ? e.weight : key === 'bodyFat' ? e.bodyFat : key === 'lean' ? bcLeanMass(e) : bcFFMI(e) }));
+    function bcChart(series, color) {
+      if (!series.length) return '';
+      const W = 320, H = 118, P = 16;
+      const vals = series.map(p => p.value);
+      let min = Math.min(...vals), max = Math.max(...vals);
+      if (min === max) { min -= 0.5; max += 0.5; }
+      const padV = (max - min) * 0.18; min -= padV; max += padV;
+      const x = i => series.length === 1 ? W / 2 : P + (W - 2 * P) * (i / (series.length - 1));
+      const y = v => H - P - (H - 2 * P) * ((v - min) / (max - min));
+      const pts = series.map((p, i) => x(i).toFixed(1) + ',' + y(p.value).toFixed(1)).join(' ');
+      const line = series.length > 1
+        ? '<polygon points="' + P + ',' + (H - P) + ' ' + pts + ' ' + x(series.length - 1).toFixed(1) + ',' + (H - P) + '" fill="' + color + '" opacity="0.07"/><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        : '';
+      const dots = series.map((p, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.value).toFixed(1) + '" r="' + (i === series.length - 1 ? 4.5 : 3) + '" fill="' + (i === series.length - 1 ? color : '#ffffff') + '" stroke="' + color + '" stroke-width="2"/>').join('');
+      return '<div class="relative"><svg viewBox="0 0 ' + W + ' ' + H + '" class="w-full">' + line + dots + '</svg></div>';
+    }
+    function bcSection(title, unit, series, color, fmt) {
+      const md = d => d.slice(5).replace('-', '/');
+      const head = '<div class="flex items-center gap-2.5 mb-1"><span class="text-[10px] font-black tracking-widest text-white px-2 py-1 rounded-md" style="background:' + color + '">' + title + '</span></div>';
+      if (!series.length) return '<section class="glass rounded-[1.75rem] p-5">' + head + '<p class="text-sm text-neutral-400 mt-3">まだ記録がありません。</p></section>';
+      const cur = series[series.length - 1];
+      const first = series[0];
+      const best = Math.max(...series.map(p => p.value));
+      const worst = Math.min(...series.map(p => p.value));
+      const delta = series.length > 1 ? cur.value - first.value : 0;
+      const deltaHtml = series.length > 1
+        ? '<span class="text-xs font-black ' + (delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-500' : 'text-neutral-400') + '">' + (delta > 0 ? '+' : '') + fmt(delta) + unit + '（初回比）</span>'
+        : '<span class="text-xs font-bold text-neutral-400">記録はまだ1回だけです</span>';
+      return '<section class="glass rounded-[1.75rem] p-5">' + head +
+        '<div class="flex items-end justify-between mt-2"><div><span class="text-4xl font-black tracking-tight tnum">' + fmt(cur.value) + '</span><span class="text-sm font-bold text-neutral-400 ml-1">' + unit + '</span><p class="text-[11px] font-bold text-neutral-400 mt-0.5">直近 ' + md(cur.date) + '</p></div>' +
+        '<div class="text-right"><p class="text-[11px] font-bold text-neutral-400">最高 ' + fmt(best) + unit + ' ／ 最低 ' + fmt(worst) + unit + '</p>' + deltaHtml + '</div></div>' +
+        bcChart(series, color) +
+        '<div class="flex justify-between text-[10px] font-bold text-neutral-400 -mt-1"><span>' + md(first.date) + '</span><span>' + md(cur.date) + '</span></div>' +
+        '</section>';
+    }
+    function saveBodycompHeight() {
+      const v = parseFloat(document.getElementById('bc-height-input').value);
+      if (!(v > 0)) { openMessageModal('入力エラー', '身長を入力してください。', 'error'); return; }
+      bodycomp.heightCm = v;
+      saveBodycomp();
+      renderBodycomp();
+      lucide.createIcons();
+    }
+    function saveBodycompEntry() {
+      const date = document.getElementById('bc-date-input').value;
+      const weight = parseFloat(document.getElementById('bc-weight-input').value);
+      const bodyFat = parseFloat(document.getElementById('bc-bodyfat-input').value);
+      if (!date || !(weight > 0) || isNaN(bodyFat) || bodyFat < 0 || bodyFat >= 100) { openMessageModal('入力エラー', '日付・体重・体脂肪率を正しく入力してください。', 'error'); return; }
+      const ex = bodycomp.entries.find(e => e.date === date);
+      if (ex) { ex.weight = weight; ex.bodyFat = bodyFat; ex.source = 'manual'; }
+      else bodycomp.entries.push({ id: generateUUID(), date, weight, bodyFat, source: 'manual' });
+      bodycomp.entries.sort((a, b) => new Date(b.date) - new Date(a.date));
+      saveBodycomp();
+      renderBodycomp();
+      lucide.createIcons();
+    }
+    function importBodycompFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const arr = Array.isArray(parsed) ? parsed : (parsed.entries || []);
+          let added = 0, skipped = 0;
+          arr.forEach(e => {
+            if (!e || !e.date || !(parseFloat(e.weight) > 0) || isNaN(parseFloat(e.bodyFat)) || parseFloat(e.bodyFat) < 0 || parseFloat(e.bodyFat) >= 100) { skipped++; return; }
+            if (bodycomp.entries.some(x => x.date === e.date)) { skipped++; return; }
+            bodycomp.entries.push({ id: generateUUID(), date: e.date, weight: parseFloat(e.weight), bodyFat: parseFloat(e.bodyFat), source: e.source || 'health' });
+            added++;
+          });
+          bodycomp.entries.sort((a, b) => new Date(b.date) - new Date(a.date));
+          saveBodycomp();
+          renderBodycomp();
+          lucide.createIcons();
+          openMessageModal('取り込み完了', added + '件を取り込みました。' + (skipped ? '（' + skipped + '件は日付が重複するか形式が合わずスキップしました）' : ''), 'success');
+        } catch (err) { openMessageModal('エラー', 'ファイルの読み込みに失敗しました。', 'error'); }
+        input.value = '';
+      };
+      reader.readAsText(file);
+    }
+    function renderBodycomp() {
+      const latest = bodycomp.entries[0] || null;
+      const hasHeight = bodycomp.heightCm > 0;
+      const fmt1 = v => (Math.round(v * 10) / 10).toFixed(1);
+      const metric = (label, value, unit) => `
+        <div class="rounded-3xl bg-[#f7f6f2] border border-neutral-900/[0.07] p-3.5">
+          <div class="text-[10px] font-black tracking-[0.15em] text-neutral-400">${label}</div>
+          <div class="mt-1.5 flex items-baseline gap-1"><span class="text-[1.3rem] leading-none font-black tnum">${value}</span><span class="text-[10px] font-bold text-neutral-500">${unit}</span></div>
+        </div>`;
+      const latestHtml = latest ? `
+        <section class="rounded-[1.75rem] p-5 bg-white border border-neutral-900/[0.08] shadow-[0_10px_30px_-18px_rgba(24,24,32,0.25)]">
+          <div class="flex items-end justify-between mb-4">
+            <div>
+              <div class="text-[10px] font-black tracking-[0.3em] text-neutral-400">LATEST</div>
+              <div class="text-lg font-black mt-1">${prettyDate(latest.date)} の記録</div>
+            </div>
+            <span class="text-[10px] font-black px-2 py-1 rounded-full ${latest.source === 'health' ? 'bg-[#2e3a5c]/10 text-[#2e3a5c]' : 'bg-neutral-900/[0.06] text-neutral-500'}">${latest.source === 'health' ? 'ヘルスケア' : '手入力'}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            ${metric('体重', fmt1(latest.weight), 'kg')}
+            ${metric('体脂肪率', fmt1(latest.bodyFat), '%')}
+            ${metric('除脂肪体重', fmt1(bcLeanMass(latest)), 'kg')}
+            ${metric('除脂肪指数', hasHeight ? fmt1(bcFFMI(latest)) : '―', '')}
+          </div>
+          ${hasHeight ? '' : '<p class="text-xs text-neutral-500 mt-3">除脂肪指数を表示するには、下の身長を入力してください。</p>'}
+        </section>` : `
+        <section class="glass rounded-[1.75rem] p-6 text-center text-sm text-neutral-500">まだ記録がありません。下のフォームから記録するか、ヘルスケアの履歴ファイルを取り込んでください。</section>`;
+      const historyRows = bodycomp.entries.slice(0, 10).map(e => `
+        <div class="flex items-center gap-3 py-2.5 border-b border-neutral-900/[0.06] last:border-b-0">
+          <span class="font-black text-sm w-[4.6rem] shrink-0">${prettyDate(e.date)}</span>
+          <span class="text-sm tnum flex-1"><span class="font-bold">${fmt1(e.weight)}kg</span> <span class="text-neutral-400">・</span> <span class="font-bold">${fmt1(e.bodyFat)}%</span> <span class="text-neutral-400">・</span> <span class="text-neutral-500">除脂肪 ${fmt1(bcLeanMass(e))}kg${hasHeight ? ' ・ FFMI ' + fmt1(bcFFMI(e)) : ''}</span></span>
+          <span class="text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${e.source === 'health' ? 'bg-[#2e3a5c]/10 text-[#2e3a5c]' : 'bg-neutral-900/[0.06] text-neutral-500'}">${e.source === 'health' ? 'ヘルスケア' : '手入力'}</span>
+          <button onclick="openDeleteModal('${e.id}', 'bodycomp')" class="p-1.5 text-neutral-500 hover:text-red-400 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        </div>`).join('');
+      document.getElementById('bodycomp-content').innerHTML = latestHtml + `
+        <section class="glass rounded-[1.75rem] p-5 space-y-3.5">
+          <div class="flex items-center gap-2 font-black"><i data-lucide="ruler" class="w-5 h-5 text-[#2e3a5c]"></i> 身長</div>
+          <div class="flex items-center gap-2">
+            <input id="bc-height-input" type="number" inputmode="decimal" placeholder="未入力" value="${hasHeight ? bodycomp.heightCm : ''}" class="flex-1 p-3 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 tnum" />
+            <span class="text-xs font-bold text-neutral-400">cm</span>
+            <button onclick="saveBodycompHeight()" class="py-3 px-4 bg-neutral-900 text-white text-sm font-black rounded-2xl active:scale-95 transition-all">保存</button>
+          </div>
+          <p class="text-[11px] text-neutral-500">除脂肪指数（FFMI）＝ 除脂肪体重 ÷ 身長² の計算に使います。</p>
+        </section>
+        <section class="glass rounded-[1.75rem] p-5 space-y-3.5">
+          <div class="flex items-center gap-2 font-black"><i data-lucide="scale" class="w-5 h-5 text-[#2e3a5c]"></i> 今日の体組成を記録</div>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="block"><span class="text-[10px] font-black text-neutral-400">日付</span><input id="bc-date-input" type="date" value="${getLocalDateStr()}" class="w-full mt-1 p-2.5 bg-white rounded-xl border border-neutral-900/[0.09] font-black focus:ring-2 focus:ring-[#2e3a5c]/40 [color-scheme:light]" /></label>
+            <label class="block"><span class="text-[10px] font-black text-neutral-400">体重</span><span class="flex items-center gap-1 mt-1"><input id="bc-weight-input" type="number" inputmode="decimal" placeholder="kg" class="w-full p-2.5 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 tnum" /></span></label>
+            <label class="block"><span class="text-[10px] font-black text-neutral-400">体脂肪率</span><span class="flex items-center gap-1 mt-1"><input id="bc-bodyfat-input" type="number" inputmode="decimal" placeholder="%" class="w-full p-2.5 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 tnum" /></span></label>
+          </div>
+          <button onclick="saveBodycompEntry()" class="w-full py-3.5 bg-neutral-900 text-white font-black rounded-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i data-lucide="check" class="w-4 h-4"></i> 保存する</button>
+          <p class="text-[11px] text-neutral-500">同じ日付で保存すると、その日の記録を上書きします。</p>
+        </section>
+        <section class="glass rounded-[1.75rem] p-5 space-y-3">
+          <div class="flex items-center gap-2 font-black"><i data-lucide="file-down" class="w-5 h-5 text-[#2e3a5c]"></i> ヘルスケアの履歴を取り込む</div>
+          <p class="text-sm text-neutral-400 leading-relaxed">ヘルスケアから書き出した体重・体脂肪率の履歴ファイル（JSON）を選ぶと、まとめて取り込めます。日付が重複する記録はスキップします。</p>
+          <label class="w-full py-3.5 bg-neutral-900/[0.04] hover:bg-neutral-900/[0.08] font-black rounded-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 border border-neutral-900/[0.09] cursor-pointer"><i data-lucide="upload" class="w-4 h-4"></i> 履歴ファイルを選ぶ<input type="file" accept=".json,application/json" class="hidden" onchange="importBodycompFile(this)" /></label>
+        </section>
+        ${bcSection('体重', 'kg', bcSeries('weight'), '#2e3a5c', fmt1)}
+        ${bcSection('体脂肪率', '%', bcSeries('bodyFat'), '#a85b32', fmt1)}
+        ${bcSection('除脂肪体重', 'kg', bcSeries('lean'), '#6b7c5e', fmt1)}
+        ${hasHeight ? bcSection('除脂肪指数', '', bcSeries('ffmi'), '#4a6b8a', fmt1) : '<section class="glass rounded-[1.75rem] p-5"><div class="flex items-center gap-2.5 mb-1"><span class="text-[10px] font-black tracking-widest text-white px-2 py-1 rounded-md" style="background:#4a6b8a">除脂肪指数</span></div><p class="text-sm text-neutral-400 mt-3">身長を入力すると、除脂肪指数の推移が表示されます。</p></section>'}
+        ${bodycomp.entries.length ? `<section class="glass rounded-[1.75rem] p-5"><div class="text-[10px] font-black tracking-[0.3em] text-neutral-400 mb-1">HISTORY / 直近${Math.min(10, bodycomp.entries.length)}件</div>${historyRows}</section>` : ''}`;
+      lucide.createIcons();
+    }
 
     // ===== Metrics =====
     const setVolume = (s) => (parseFloat(s.weight) || 0) * (parseInt(s.reps, 10) || 0);
@@ -373,11 +556,11 @@
     // ===== Navigation =====
     function changeView(view) {
       currentView = view;
-      ['HOME', 'CALENDAR', 'RECORD', 'TRENDS', 'SETTINGS'].forEach(v => {
+      ['HOME', 'CALENDAR', 'RECORD', 'TRENDS', 'BODYCOMP', 'SETTINGS'].forEach(v => {
         const el = document.getElementById(`view-${v.toLowerCase()}`);
         if (el) el.classList.toggle('hidden', v !== currentView);
       });
-      ['HOME', 'CALENDAR', 'RECORD', 'TRENDS', 'SETTINGS'].forEach(tab => {
+      ['HOME', 'CALENDAR', 'RECORD', 'TRENDS', 'BODYCOMP', 'SETTINGS'].forEach(tab => {
         const el = document.getElementById(`tab-${tab}`);
         if (el) {
           const active = tab === currentView;
@@ -400,6 +583,7 @@
       else if (currentView === 'CALENDAR') renderCalendar();
       else if (currentView === 'RECORD') renderRecord();
       else if (currentView === 'TRENDS') renderTrends();
+      else if (currentView === 'BODYCOMP') renderBodycomp();
       lucide.createIcons();
     }
 
@@ -427,9 +611,9 @@
     function closeDeleteModal() { targetDeleteId = null; document.getElementById('delete-modal').classList.add('hidden'); }
     function confirmDelete() {
       if (targetDeleteId) {
-        if (targetDeleteType === 'log') logs = logs.filter(l => l.id !== targetDeleteId);
-        else schedules = schedules.filter(s => s.id !== targetDeleteId);
-        saveData();
+        if (targetDeleteType === 'log') { logs = logs.filter(l => l.id !== targetDeleteId); saveData(); }
+        else if (targetDeleteType === 'schedule') { schedules = schedules.filter(s => s.id !== targetDeleteId); saveData(); }
+        else if (targetDeleteType === 'bodycomp') { bodycomp.entries = bodycomp.entries.filter(e => e.id !== targetDeleteId); saveBodycomp(); }
       }
       closeDeleteModal();
       renderApp();
@@ -1082,7 +1266,7 @@ finally { document.body.removeChild(textarea);}
 
 // ===== Backup / Restore =====
 function exportData(mode) {
-const dataString = JSON.stringify({ logs, schedules});
+const dataString = JSON.stringify({ logs, schedules, bodycomp });
 if (mode === 'file') {
 const blob = new Blob([dataString], { type: 'application/json'});
 const a = document.createElement('a');
@@ -1105,9 +1289,10 @@ if (!inputStr) return;
 try {
 const parsed = JSON.parse(inputStr);
 if (Array.isArray(parsed)) { logs = parsed.map(normalizeLog);}
-else { logs = (parsed.logs || []).map(normalizeLog); schedules = parsed.schedules || [];}
+else { logs = (parsed.logs || []).map(normalizeLog); schedules = parsed.schedules || []; if (parsed.bodycomp) bodycomp = normalizeBodycomp(parsed.bodycomp);}
 logs = logs.filter(l => l.date).sort((a, b) => new Date(b.date) - new Date(a.date));
 saveData();
+saveBodycomp();
 textarea.value = '';
 changeView('HOME');
 openMessageModal('復元完了', 'データの復元が完了しました。', 'success');
