@@ -468,7 +468,7 @@
       if (!q.has('bcw') || !q.has('bcbf')) return null;
       let weight = parseFloat(q.get('bcw'));
       let bodyFat = parseFloat(q.get('bcbf'));
-      if (!(weight > 0) || isNaN(bodyFat) || bodyFat < 0 || bodyFat >= 100) return { ok: false, reason: 'invalid' };
+      if (!(weight > 0) || isNaN(bodyFat) || bodyFat < 0 || bodyFat >= 100) return { ok: false, reason: 'invalid', rawW: q.get('bcw'), rawB: q.get('bcbf') };
       weight = Math.round(weight * 10) / 10;
       if (bodyFat > 0 && bodyFat < 1) bodyFat = Math.round(bodyFat * 1000) / 10;
       else bodyFat = Math.round(bodyFat * 10) / 10;
@@ -1418,7 +1418,7 @@ const bcImported = importBodycompFromUrl();
 if (new URLSearchParams(location.search).has('bcw')) history.replaceState(null, '', location.pathname);
 changeView('HOME');
 if (bcImported && bcImported.ok) { changeView('BODYCOMP'); openMessageModal('記録しました', prettyDate(bcImported.date) + 'の体組成を記録しました（' + bcImported.weight + 'kg・' + bcImported.bodyFat + '%）。', 'success'); }
-else if (bcImported && bcImported.reason === 'invalid') { openMessageModal('送れませんでした', 'ショートカットから送られた体重・体脂肪率が正しくありませんでした。ショートカットのヘルスケア読み取りを確認してください。', 'error'); }
+else if (bcImported && bcImported.reason === 'invalid') { openMessageModal('送れませんでした', 'ショートカットから送られた体重・体脂肪率が正しくありませんでした。（体重=' + (bcImported.rawW ?? '') + '、体脂肪率=' + (bcImported.rawB ?? '') + '）ショートカットのヘルスケア読み取りを確認してください。', 'error'); }
 else if (bcImported && bcImported.reason === 'badDate') { openMessageModal('送れませんでした', '送られた日付の形式が正しくありませんでした。', 'error'); }
 });
 </script>
