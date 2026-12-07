@@ -145,23 +145,23 @@
     <!-- ============ DOCK NAV ============ -->
     <nav class="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[27rem] bg-white/85 backdrop-blur-xl border border-neutral-900/[0.09] rounded-[1.75rem] shadow-[0_18px_40px_-16px_rgba(24,24,32,0.30)] pt-2 px-3 z-40" style="margin-bottom: env(safe-area-inset-bottom)">
       <div class="w-full flex justify-between items-end pb-2 gap-1">
-        <button onclick="changeView('HOME')" id="tab-HOME" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
-          <i data-lucide="home" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">ホーム</span>
+        <button onclick="changeView('HOME')" id="tab-HOME" class="flex-1 flex flex-col items-center px-1 py-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <i data-lucide="home" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black whitespace-nowrap">ホーム</span>
         </button>
-        <button onclick="changeView('CALENDAR')" id="tab-CALENDAR" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
-          <i data-lucide="calendar-days" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">カレンダー</span>
+        <button onclick="changeView('CALENDAR')" id="tab-CALENDAR" class="flex-1 flex flex-col items-center px-1 py-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <i data-lucide="calendar-days" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black whitespace-nowrap">カレンダー</span>
         </button>
-        <button onclick="openRecordView()" id="tab-RECORD" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
-          <span class="w-6 h-6 mb-1 rounded-full bg-neutral-900 text-white flex items-center justify-center"><i data-lucide="plus" class="w-4 h-4"></i></span><span class="text-[10px] font-black">記録</span>
+        <button onclick="openRecordView()" id="tab-RECORD" class="flex-1 flex flex-col items-center px-1 py-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <span class="w-6 h-6 mb-1 rounded-full bg-neutral-900 text-white flex items-center justify-center"><i data-lucide="plus" class="w-4 h-4"></i></span><span class="text-[10px] font-black whitespace-nowrap">記録</span>
         </button>
-        <button onclick="changeView('TRENDS')" id="tab-TRENDS" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
-          <i data-lucide="trending-up" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">推移</span>
+        <button onclick="changeView('TRENDS')" id="tab-TRENDS" class="flex-1 flex flex-col items-center px-1 py-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <i data-lucide="trending-up" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black whitespace-nowrap">推移</span>
         </button>
-        <button onclick="changeView('BODYCOMP')" id="tab-BODYCOMP" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
-          <i data-lucide="scale" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">体組成</span>
+        <button onclick="changeView('BODYCOMP')" id="tab-BODYCOMP" class="flex-1 flex flex-col items-center px-1 py-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <i data-lucide="biceps-flexed" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black whitespace-nowrap">体組成</span>
         </button>
-        <button onclick="changeView('SETTINGS')" id="tab-SETTINGS" class="flex-1 flex flex-col items-center p-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
-          <i data-lucide="settings" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black">設定</span>
+        <button onclick="changeView('SETTINGS')" id="tab-SETTINGS" class="flex-1 flex flex-col items-center px-1 py-2 rounded-2xl text-neutral-500 transition-all active:scale-95">
+          <i data-lucide="settings" class="w-6 h-6 mb-1"></i><span class="text-[10px] font-black whitespace-nowrap">設定</span>
         </button>
       </div>
     </nav>
@@ -525,7 +525,7 @@
           <p class="text-[11px] text-neutral-500">除脂肪指数（FFMI）＝ 除脂肪体重 ÷ 身長² の計算に使います。</p>
         </section>
         <section class="glass rounded-[1.75rem] p-5 space-y-3.5">
-          <div class="flex items-center gap-2 font-black"><i data-lucide="scale" class="w-5 h-5 text-[#2e3a5c]"></i> 今日の体組成を記録</div>
+          <div class="flex items-center gap-2 font-black"><i data-lucide="biceps-flexed" class="w-5 h-5 text-[#2e3a5c]"></i> 今日の体組成を記録</div>
           <div class="grid grid-cols-3 gap-2">
             <label class="block"><span class="text-[10px] font-black text-neutral-400">日付</span><input id="bc-date-input" type="date" value="${getLocalDateStr()}" class="w-full mt-1 p-2.5 bg-white rounded-xl border border-neutral-900/[0.09] font-black focus:ring-2 focus:ring-[#2e3a5c]/40 [color-scheme:light]" /></label>
             <label class="block"><span class="text-[10px] font-black text-neutral-400">体重</span><span class="flex items-center gap-1 mt-1"><input id="bc-weight-input" type="number" inputmode="decimal" placeholder="kg" class="w-full p-2.5 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 tnum" /></span></label>
