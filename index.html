@@ -462,6 +462,24 @@
       };
       reader.readAsText(file);
     }
+    const bcSourceLabel = (s) => s === 'health' ? 'ヘルスケア' : s === 'shortcut' ? 'ショートカット' : '手入力';
+    function importBodycompFromUrl() {
+      const q = new URLSearchParams(location.search);
+      if (!q.has('bcw') || !q.has('bcbf')) return false;
+      let weight = parseFloat(q.get('bcw'));
+      let bodyFat = parseFloat(q.get('bcbf'));
+      if (!(weight > 0) || isNaN(bodyFat) || bodyFat < 0 || bodyFat >= 100) return false;
+      weight = Math.round(weight * 10) / 10;
+      if (bodyFat > 0 && bodyFat < 1) bodyFat = Math.round(bodyFat * 1000) / 10;
+      else bodyFat = Math.round(bodyFat * 10) / 10;
+      const d = q.get('bcd') || getLocalDateStr();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+      if (bodycomp.entries.some(e => e.date === d)) return false;
+      bodycomp.entries.push({ id: generateUUID(), date: d, weight, bodyFat, source: 'shortcut' });
+      bodycomp.entries.sort((a, b) => new Date(b.date) - new Date(a.date));
+      saveBodycomp();
+      return { date: d, weight, bodyFat };
+    }
     function renderBodycomp() {
       const latest = bodycomp.entries[0] || null;
       const hasHeight = bodycomp.heightCm > 0;
@@ -478,7 +496,7 @@
               <div class="text-[10px] font-black tracking-[0.3em] text-neutral-400">LATEST</div>
               <div class="text-lg font-black mt-1">${prettyDate(latest.date)} の記録</div>
             </div>
-            <span class="text-[10px] font-black px-2 py-1 rounded-full ${latest.source === 'health' ? 'bg-[#2e3a5c]/10 text-[#2e3a5c]' : 'bg-neutral-900/[0.06] text-neutral-500'}">${latest.source === 'health' ? 'ヘルスケア' : '手入力'}</span>
+            <span class="text-[10px] font-black px-2 py-1 rounded-full ${latest.source === 'health' ? 'bg-[#2e3a5c]/10 text-[#2e3a5c]' : 'bg-neutral-900/[0.06] text-neutral-500'}">${bcSourceLabel(latest.source)}</span>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
             ${metric('体重', fmt1(latest.weight), 'kg')}
@@ -493,7 +511,7 @@
         <div class="flex items-center gap-3 py-2.5 border-b border-neutral-900/[0.06] last:border-b-0">
           <span class="font-black text-sm w-[4.6rem] shrink-0">${prettyDate(e.date)}</span>
           <span class="text-sm tnum flex-1"><span class="font-bold">${fmt1(e.weight)}kg</span> <span class="text-neutral-400">・</span> <span class="font-bold">${fmt1(e.bodyFat)}%</span> <span class="text-neutral-400">・</span> <span class="text-neutral-500">除脂肪 ${fmt1(bcLeanMass(e))}kg${hasHeight ? ' ・ FFMI ' + fmt1(bcFFMI(e)) : ''}</span></span>
-          <span class="text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${e.source === 'health' ? 'bg-[#2e3a5c]/10 text-[#2e3a5c]' : 'bg-neutral-900/[0.06] text-neutral-500'}">${e.source === 'health' ? 'ヘルスケア' : '手入力'}</span>
+          <span class="text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${e.source === 'health' ? 'bg-[#2e3a5c]/10 text-[#2e3a5c]' : 'bg-neutral-900/[0.06] text-neutral-500'}">${bcSourceLabel(e.source)}</span>
           <button onclick="openDeleteModal('${e.id}', 'bodycomp')" class="p-1.5 text-neutral-500 hover:text-red-400 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         </div>`).join('');
       document.getElementById('bodycomp-content').innerHTML = latestHtml + `
@@ -1396,7 +1414,10 @@ if (moveSetToIndex(d.exId, d.setId, d.targetIdx)) { renderRecord(); lucide.creat
 recordContent.addEventListener('pointerup', () => finishSetDrag(true));
 recordContent.addEventListener('pointercancel', () => finishSetDrag(false));
 recordContent.addEventListener('click', (e) => { if (Date.now() - lastDragEndAt < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
+const bcImported = importBodycompFromUrl();
+if (new URLSearchParams(location.search).has('bcw')) history.replaceState(null, '', location.pathname);
 changeView('HOME');
+if (bcImported) { changeView('BODYCOMP'); openMessageModal('記録しました', prettyDate(bcImported.date) + 'の体組成を記録しました（' + bcImported.weight + 'kg・' + bcImported.bodyFat + '%）。', 'success'); }
 });
 </script>
 </body>
