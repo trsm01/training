@@ -86,8 +86,12 @@
       <main class="px-5 mt-2 space-y-5">
         <div>
           <p class="text-[11px] font-black tracking-[0.25em] text-[#2e3a5c]">PROGRESS</p>
-          <h2 class="text-2xl font-black tracking-tight mt-1">Big3 推定1RMの推移</h2>
-          <p class="text-xs text-neutral-500 mt-1.5">その日の最良セットから算出した推定1RMの移り変わりです。グラフの点をタップすると内訳が出て、吹き出しをタップするとその日の記録が開きます。</p>
+          <h2 class="text-2xl font-black tracking-tight mt-1">Big3の推移</h2>
+          <div class="flex gap-2 mt-3">
+            <button id="trend-tab-1RM" onclick="setTrendMode('1RM')" class="px-4 py-2 rounded-full text-xs font-black transition-all">1RM推移</button>
+            <button id="trend-tab-VOL" onclick="setTrendMode('VOL')" class="px-4 py-2 rounded-full text-xs font-black transition-all">ボリューム推移</button>
+          </div>
+          <p id="trends-desc" class="text-xs text-neutral-500 mt-2.5">その日の最良セットから算出した推定1RMの移り変わりです。グラフの点をタップすると内訳が出て、吹き出しをタップするとその日の記録が開きます。</p>
         </div>
         <div id="trends-list" class="space-y-5"></div>
       </main>
@@ -643,6 +647,31 @@ function liftSeries(name) {
   });
   return Object.keys(byDate).sort().map(d => byDate[d]);
 }
+function liftVolumeSeries(name) {
+  const byDate = {};
+  logs.forEach(log => {
+    (log.exercises || []).filter(ex => ex.name === name).forEach(ex => {
+      let vol = 0, sets = 0, reps = 0;
+      (ex.sets || []).forEach(s => {
+        const w = parseFloat(s.weight) || 0, r = parseInt(s.reps, 10) || 0;
+        vol += w * r; sets += 1; reps += r;
+      });
+      if (sets > 0) {
+        if (!byDate[log.date]) byDate[log.date] = { date: log.date, value: 0, sets: 0, reps: 0 };
+        byDate[log.date].value += vol;
+        byDate[log.date].sets += sets;
+        byDate[log.date].reps += reps;
+      }
+    });
+  });
+  return Object.keys(byDate).sort().map(d => { const p = byDate[d]; p.value = Math.round(p.value); return p; });
+}
+let trendMode = '1RM';
+function setTrendMode(m) {
+  if (trendMode === m) return;
+  trendMode = m;
+  renderTrends();
+}
 function liftChart(liftName, series, color) {
   const W = 320, H = 118, P = 16;
   const vals = series.map(p => p.value);
@@ -675,8 +704,8 @@ function liftChart(liftName, series, color) {
         ? '<span class="absolute left-1/2 -translate-x-1/2 -top-[5px] w-2.5 h-2.5 rotate-45 bg-[#17181d]"></span>'
         : '<span class="absolute left-1/2 -translate-x-1/2 -bottom-[5px] w-2.5 h-2.5 rotate-45 bg-[#17181d]"></span>';
       callout = '<button onclick="jumpToDay(\'' + p.date + '\')" class="absolute z-10 -translate-x-1/2 bg-[#17181d] text-white rounded-xl px-3 py-2 shadow-xl text-left" style="left:' + leftPct + '%; ' + pos + '">' + tail +
-        '<span class="block text-sm font-black whitespace-nowrap tnum">' + p.weight + 'kg × ' + p.reps + '回</span>' +
-        '<span class="block text-[10px] font-bold text-white/60 whitespace-nowrap">推定1RM ' + p.value + 'kg ・ ' + p.date.slice(5).replace('-', '/') + '（タップで開く）</span></button>';
+        '<span class="block text-sm font-black whitespace-nowrap tnum">' + (trendMode === 'VOL' ? '総ボリューム ' + p.value.toLocaleString() + 'kg' : p.weight + 'kg × ' + p.reps + '回') + '</span>' +
+        '<span class="block text-[10px] font-bold text-white/60 whitespace-nowrap">' + (trendMode === 'VOL' ? p.sets + 'セット・' + p.reps + '回 ・ ' + p.date.slice(5).replace('-', '/') + '（タップで開く）' : '推定1RM ' + p.value + 'kg ・ ' + p.date.slice(5).replace('-', '/') + '（タップで開く）') + '</span></button>';
     }
   }
   return '<div class="relative">' + '<svg viewBox="0 0 ' + W + ' ' + H + '" class="w-full">' + line + dots + hits + '</svg>' + callout + '</div>';
@@ -689,8 +718,20 @@ function selectTrendPoint(lift, date) {
 }
 function renderTrends() {
   const md = d => d.slice(5).replace('-', '/');
+  const fmt = v => trendMode === 'VOL' ? v.toLocaleString() : v;
+  const tab1 = document.getElementById('trend-tab-1RM'), tab2 = document.getElementById('trend-tab-VOL');
+  if (tab1 && tab2) {
+    const on = 'px-4 py-2 rounded-full text-xs font-black transition-all bg-[#17181d] text-white';
+    const off = 'px-4 py-2 rounded-full text-xs font-black transition-all bg-neutral-100 text-neutral-500';
+    tab1.className = trendMode === '1RM' ? on : off;
+    tab2.className = trendMode === 'VOL' ? on : off;
+  }
+  const desc = document.getElementById('trends-desc');
+  if (desc) desc.textContent = trendMode === 'VOL'
+    ? 'その日のその種目の総ボリューム（重量×回数の合計）の移り変わりです。アップも含めた全セットの合計です。グラフの点をタップすると内訳が出て、吹き出しをタップするとその日の記録が開きます。'
+    : 'その日の最良セットから算出した推定1RMの移り変わりです。グラフの点をタップすると内訳が出て、吹き出しをタップするとその日の記録が開きます。';
   document.getElementById('trends-list').innerHTML = LIFTS.map(lift => {
-    const series = liftSeries(lift.name);
+    const series = trendMode === 'VOL' ? liftVolumeSeries(lift.name) : liftSeries(lift.name);
     const head = '<div class="flex items-center gap-2.5 mb-1"><span class="text-[10px] font-black tracking-widest text-white px-2 py-1 rounded-md" style="background:' + lift.color + '">' + lift.short + '</span><h3 class="font-black">' + lift.name + '</h3></div>';
     if (!series.length) {
       return '<section class="glass rounded-[1.75rem] p-5">' + head + '<p class="text-sm text-neutral-400 mt-3">まだ記録がありません。</p></section>';
@@ -699,11 +740,11 @@ function renderTrends() {
     const best = Math.max(...series.map(p => p.value));
     const delta = series.length > 1 ? cur.value - series[0].value : 0;
     const deltaHtml = series.length > 1
-      ? '<span class="text-xs font-black ' + (delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-500' : 'text-neutral-400') + '">' + (delta > 0 ? '+' : '') + delta + 'kg（初回比）</span>'
+      ? '<span class="text-xs font-black ' + (delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-500' : 'text-neutral-400') + '">' + (delta > 0 ? '+' : '') + fmt(delta) + 'kg（初回比）</span>'
       : '<span class="text-xs font-bold text-neutral-400">記録はまだ1回だけです</span>';
     return '<section class="glass rounded-[1.75rem] p-5">' + head +
-      '<div class="flex items-end justify-between mt-2"><div><span class="text-4xl font-black tracking-tight">' + cur.value + '</span><span class="text-sm font-bold text-neutral-400 ml-1">kg</span><p class="text-[11px] font-bold text-neutral-400 mt-0.5">直近 ' + md(cur.date) + '</p></div>' +
-      '<div class="text-right"><p class="text-[11px] font-bold text-neutral-400">最高</p><p class="text-lg font-black">' + best + '<span class="text-xs text-neutral-400 ml-0.5">kg</span></p>' + deltaHtml + '</div></div>' +
+      '<div class="flex items-end justify-between mt-2"><div><span class="text-4xl font-black tracking-tight">' + fmt(cur.value) + '</span><span class="text-sm font-bold text-neutral-400 ml-1">kg</span><p class="text-[11px] font-bold text-neutral-400 mt-0.5">直近 ' + md(cur.date) + '</p></div>' +
+      '<div class="text-right"><p class="text-[11px] font-bold text-neutral-400">最高</p><p class="text-lg font-black">' + fmt(best) + '<span class="text-xs text-neutral-400 ml-0.5">kg</span></p>' + deltaHtml + '</div></div>' +
       liftChart(lift.name, series, lift.color) +
       '<div class="flex justify-between text-[10px] font-bold text-neutral-400 -mt-1"><span>' + md(series[0].date) + '</span><span>' + md(cur.date) + '</span></div>' +
       '</section>';
