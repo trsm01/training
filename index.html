@@ -311,6 +311,8 @@
     const MAIN_MENU = ['スクワット', 'ベンチプレス', 'デッドリフト', '腕・肩サーキット', '体幹サーキット', 'レッグサーキット'];
     const OTHER_OPTION = '__other__';
     const INDIVIDUAL_EXERCISES = EXERCISE_LIBRARY.filter(n => !MAIN_MENU.includes(n));
+    // 重量も入力するサーキット（体幹・レッグは自重のみ）
+    const WEIGHTED_CIRCUITS = ['腕・肩サーキット'];
 
     const generateUUID = () => {
       if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -370,9 +372,10 @@
         name: ex.name || '',
         ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}),
         ...(ex.circuit === true ? { circuit: true } : {}),
+        ...(ex.weighted === true ? { weighted: true } : {}),
         sets: (ex.sets || []).map(s => ({
           id: s.id || generateUUID(), weight: s.weight ?? '', reps: s.reps ?? '', memo: s.memo ?? '',
-          ...(Array.isArray(s.items) ? { items: s.items.filter(it => it && typeof it.name === 'string').map(it => ({ name: it.name, reps: it.reps ?? '' })) } : {})
+          ...(Array.isArray(s.items) ? { items: s.items.filter(it => it && typeof it.name === 'string').map(it => ({ name: it.name, reps: it.reps ?? '', ...(it.weight !== undefined && it.weight !== null && it.weight !== '' ? { weight: it.weight } : {}) })) } : {})
         }))
       }))
     });
@@ -647,7 +650,7 @@
               ${ex.sets.map((s, i) => (Array.isArray(s.items) && s.items.length) ? `
                 <div class="flex items-start gap-3 text-sm text-neutral-700 pl-2 border-l-2 border-neutral-900/[0.09]">
                   <span class="w-4 text-[10px] text-neutral-500 text-center tnum pt-0.5">${i + 1}</span>
-                  <span class="text-xs leading-relaxed">${s.items.map(it => `${escapeHtml(it.name)}${escapeHtml(it.reps)}回`).join('・')}</span>
+                  <span class="text-xs leading-relaxed">${s.items.map(it => it.weight ? `${escapeHtml(it.name)}${escapeHtml(it.weight)}kg×${escapeHtml(it.reps)}回` : `${escapeHtml(it.name)}${escapeHtml(it.reps)}回`).join('・')}</span>
                 </div>` : `
                 <div class="flex items-center gap-3 text-sm text-neutral-700 pl-2 border-l-2 border-neutral-900/[0.09]"${liftColorOf(ex.name) ? ` style="border-color:${liftColorOf(ex.name)}"` : ''}>
                   <span class="w-4 text-[10px] text-neutral-500 text-center tnum">${i + 1}</span>
@@ -882,7 +885,7 @@ else if (target.mode === 'apply') { renderRecord(); lucide.createIcons(); openMe
 renderRecord();
 lucide.createIcons();
 }
-const circuitSetFrom = (items) => ({ id: generateUUID(), weight: '', reps: '', memo: '', items: items.map(it => ({ name: it.name, reps: it.reps })) });
+const circuitSetFrom = (items) => ({ id: generateUUID(), weight: '', reps: '', memo: '', items: items.map(it => ({ name: it.name, reps: it.reps, ...(it.weight !== undefined && it.weight !== null && it.weight !== '' ? { weight: it.weight } : {}) })) });
 let circuitTarget = null;
 function openCircuitModal(name) {
 circuitTarget = name;
@@ -898,7 +901,7 @@ function chooseCircuitSets(n) {
 const name = circuitTarget;
 closeCircuitModal();
 if (!name || !CIRCUITS[name]) return;
-exercises.push({ id: generateUUID(), name, circuit: true, sets: Array.from({ length: n }, () => circuitSetFrom(CIRCUITS[name])) });
+exercises.push({ id: generateUUID(), name, circuit: true, ...(WEIGHTED_CIRCUITS.includes(name) ? { weighted: true } : {}), sets: Array.from({ length: n }, () => circuitSetFrom(CIRCUITS[name])) });
 renderRecord();
 lucide.createIcons();
 }
@@ -1096,6 +1099,8 @@ return `
 ${set.items.map((it, j) => `
 <div class="flex items-center gap-2">
 <div class="flex-1 min-w-0 text-sm font-bold truncate">${escapeHtml(it.name)}</div>
+${(ex.weighted === true || WEIGHTED_CIRCUITS.includes(ex.name)) ? `<input type="number" inputmode="decimal" placeholder="kg" data-ex-id="${ex.id}" data-set-id="${set.id}" data-item-idx="${j}" value="${escapeHtml(it.weight ?? '')}" class="update-circuit-weight w-[3.6rem] sm:w-[4.5rem] p-2 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 shrink-0" />
+<span class="text-xs font-bold text-neutral-400 shrink-0">kg</span>` : ''}
 <input type="number" inputmode="numeric" data-ex-id="${ex.id}" data-set-id="${set.id}" data-item-idx="${j}" value="${escapeHtml(it.reps)}" class="update-circuit-item w-[3.6rem] sm:w-[4.5rem] p-2 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 shrink-0" />
 <span class="text-xs font-bold text-neutral-400 shrink-0">回</span>
 <button onclick="removeCircuitItem('${ex.id}', '${set.id}', ${j})" class="p-1 text-neutral-400 hover:text-red-400 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -1175,7 +1180,7 @@ const cleaned = exercises.map(ex => {
 let name = (ex.name || '').trim();
 const validSets = ex.sets.filter(s => s.weight!== '' || s.reps!== '' || (Array.isArray(s.items) && s.items.length > 0));
 if (name === '' && validSets.length > 0) name = '名称未設定種目';
-return { id: ex.id, name, ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}), ...(ex.circuit === true ? { circuit: true } : {}), sets: validSets};
+return { id: ex.id, name, ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}), ...(ex.circuit === true ? { circuit: true } : {}), ...(ex.weighted === true ? { weighted: true } : {}), sets: validSets};
 }).filter(ex => ex.name!== '' && ex.sets.length > 0);
 
 if (!cleaned.length) { openMessageModal('入力エラー', '記録する内容がありません。（重量または回数を入力してください）', 'error'); return;}
@@ -1206,7 +1211,7 @@ const prompt = `あなたはNSCA-CSCS（ストレングス＆コンディショ�
 クライアントはクラスターセット法でトレーニングを行っています。メイン種目は「数レップごとに短い休息（レップ間休息）を挟むクラスター形式」で実施し、疲労を抑えながら高重量・高品質なレップを積み重ねることが狙いです。
 ログの見方：同一種目の連続したセットは、クラスターを構成する小セットとして解釈してください。メモ欄に休息時間やRPEなどが書かれている場合は、それも判断材料にしてください。
 各種目の clusterSets はその日のクラスターセット数です。2＝高強度デー（メイン2セットで追い込む日）、1＝軽強度デー（メイン1セットで意図的に量を抑えた日）です。軽強度デーは回復と技術維持が目的なので、セット数・総量が少ないことを否定的に評価せず、その日の目的に照らして評価してください。
-circuit が true の種目はサーキットトレーニングで、各セットの items が1周分の種目名と回数です。補助トレーニングとして扱ってください。
+circuit が true の種目はサーキットトレーニングで、各セットの items が1周分の種目名と回数です（重量を使う種目は weight にkgが入ります）。補助トレーニングとして扱ってください。
 
 
 ・日付: ${recordDate}
@@ -1311,6 +1316,11 @@ const ex = exercises.find(x => x.id === e.target.dataset.exId);
 const set = ex && ex.sets.find(s => s.id === e.target.dataset.setId);
 const idx = parseInt(e.target.dataset.itemIdx, 10);
 if (set && Array.isArray(set.items) && set.items[idx]) set.items[idx].reps = e.target.value;
+} else if (e.target.matches('.update-circuit-weight')) {
+const ex = exercises.find(x => x.id === e.target.dataset.exId);
+const set = ex && ex.sets.find(s => s.id === e.target.dataset.setId);
+const idx = parseInt(e.target.dataset.itemIdx, 10);
+if (set && Array.isArray(set.items) && set.items[idx]) set.items[idx].weight = e.target.value;
 } else if (e.target.matches('.ex-name-custom')) {
 const ex = exercises.find(x => x.id === e.target.dataset.exId);
 if (ex) ex.name = e.target.value;
