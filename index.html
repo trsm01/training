@@ -914,12 +914,16 @@ let mainWeight = roundW(max * 0.85);
 let progressed = false;
 let progressedFrom = 0;
 const targetDate = (typeof recordDate !== 'undefined' && recordDate) ? recordDate : getLocalDateStr();
-const candidates = logs.filter(l => l.id !== editingLogId && (l.exercises || []).some(e => e.name === name)).sort((a, b) => new Date(b.date) - new Date(a.date));
+// 累進・リトライの判定は直近の高強度デー（clusterSets 2、未設定の旧データ含む）で行う。
+// 軽強度デーは完遂扱いせず次回重量を上げない。ただし7日以内の判定（鮮度）には数える。
+const sessions = logs.filter(l => l.id !== editingLogId && (l.exercises || []).some(e => e.name === name)).sort((a, b) => new Date(b.date) - new Date(a.date));
+const lastDate = sessions.length ? sessions[0].date : null;
+const candidates = sessions.filter(l => (l.exercises || []).some(e => e.name === name && e.clusterSets !== 1));
 const sameDay = candidates.filter(l => candidates.length && l.date === candidates[0].date);
-const prev = sameDay.find(l => l.exercises.find(e => e.name === name).sets.some(s => (s.memo || '').startsWith('メイン'))) || sameDay[0];
+const prev = sameDay.find(l => l.exercises.find(e => e.name === name && e.clusterSets !== 1).sets.some(s => (s.memo || '').startsWith('メイン'))) || sameDay[0];
 if (prev) {
-const days = Math.round((new Date(targetDate) - new Date(prev.date)) / 86400000);
-const prevEx = prev.exercises.find(e => e.name === name);
+const days = Math.round((new Date(targetDate) - new Date(lastDate)) / 86400000);
+const prevEx = prev.exercises.find(e => e.name === name && e.clusterSets !== 1);
 const mainSets = prevEx.sets.filter(s => (s.memo || '').startsWith('メイン'));
 let completed = false;
 let prevMainWeight = 0;
