@@ -232,6 +232,19 @@
       </div>
     </div>
 
+    <div id="circuit-modal" class="fixed inset-0 bg-black/70 backdrop-blur-[2px] hidden flex items-end sm:items-center justify-center z-[60] p-4">
+      <div class="bg-white border border-neutral-900/[0.09] p-6 rounded-[1.75rem] max-w-md w-full shadow-2xl">
+        <div class="flex items-center gap-2 mb-2 font-black text-lg"><i data-lucide="repeat" class="w-6 h-6 text-[#2e3a5c]"></i> <span id="circuit-modal-title">サーキット</span></div>
+        <p id="circuit-modal-desc" class="text-sm text-neutral-400 mb-4 leading-relaxed"></p>
+        <div class="grid grid-cols-3 gap-3">
+          <button onclick="chooseCircuitSets(1)" class="py-4 rounded-2xl border border-neutral-900/[0.09] hover:border-[#2e3a5c]/40 hover:bg-neutral-900/[0.04] transition-all font-black text-base">1セット</button>
+          <button onclick="chooseCircuitSets(2)" class="py-4 rounded-2xl border border-neutral-900/[0.09] hover:border-[#2e3a5c]/40 hover:bg-neutral-900/[0.04] transition-all font-black text-base">2セット</button>
+          <button onclick="chooseCircuitSets(3)" class="py-4 rounded-2xl border border-neutral-900/[0.09] hover:border-[#2e3a5c]/40 hover:bg-neutral-900/[0.04] transition-all font-black text-base">3セット</button>
+        </div>
+        <button onclick="closeCircuitModal()" class="w-full mt-4 py-3.5 bg-neutral-900/[0.05] font-bold text-neutral-700 rounded-2xl active:scale-[0.98] transition-all">キャンセル</button>
+      </div>
+    </div>
+
   <script>
     // ===== Storage (旧アプリと同一キー・同一形式。既存データはそのまま読める) =====
     const STORAGE_KEY = 'workout_tracker_data_v2';
@@ -263,8 +276,35 @@
       'インクラインベンチプレス', 'ルーマニアンデッドリフト', 'ブルガリアンスクワット',
       'ラットプルダウン', 'レッグプレス', 'ディップス', 'プレートプッシュアップ',
       'サイドレイズ', 'アームカール', 'トライセプスエクステンション', 'プルオーバー',
-      '内転筋', 'デッドバグ'
+      '内転筋', 'デッドバグ',
+      '腕・肩サーキット', '体幹サーキット', 'レッグサーキット'
     ];
+    // サーキット種目の定義（1セット＝1周分の種目と回数）
+    const CIRCUITS = {
+      '腕・肩サーキット': [
+        { name: 'アームカール', reps: 12 },
+        { name: 'リストカール', reps: 50 },
+        { name: 'サイドレイズ', reps: 12 },
+        { name: 'ショルダープレス', reps: 12 },
+        { name: 'トライセプス', reps: 12 },
+        { name: 'プルオーバー', reps: 12 },
+        { name: 'ベントオーバーロー', reps: 12 },
+        { name: 'チンニング', reps: 7 }
+      ],
+      '体幹サーキット': [
+        { name: 'ツイストシットアップ', reps: 20 },
+        { name: 'サイドクランチ', reps: 20 },
+        { name: 'トランクローテーション（肘膝付け・往復）', reps: 10 },
+        { name: 'プランクジャンプ', reps: 30 },
+        { name: 'プランクウォークアップ', reps: 20 }
+      ],
+      'レッグサーキット': [
+        { name: '内転筋', reps: 20 },
+        { name: '外転筋', reps: 20 },
+        { name: 'グルートブリッジマーチ', reps: 20 },
+        { name: 'ブルガリアンSQジャンプ', reps: 12 }
+      ]
+    };
     const CUSTOM_OPTION = '__custom__';
 
     const generateUUID = () => {
@@ -324,7 +364,11 @@
         id: ex.id || generateUUID(),
         name: ex.name || '',
         ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}),
-        sets: (ex.sets || []).map(s => ({ id: s.id || generateUUID(), weight: s.weight ?? '', reps: s.reps ?? '', memo: s.memo ?? '' }))
+        ...(ex.circuit === true ? { circuit: true } : {}),
+        sets: (ex.sets || []).map(s => ({
+          id: s.id || generateUUID(), weight: s.weight ?? '', reps: s.reps ?? '', memo: s.memo ?? '',
+          ...(Array.isArray(s.items) ? { items: s.items.filter(it => it && typeof it.name === 'string').map(it => ({ name: it.name, reps: it.reps ?? '' })) } : {})
+        }))
       }))
     });
 
@@ -595,7 +639,11 @@
               <span class="text-[10px] font-bold text-neutral-500">${ex.sets.length} sets</span>
             </div>
             <div class="space-y-1">
-              ${ex.sets.map((s, i) => `
+              ${ex.sets.map((s, i) => (Array.isArray(s.items) && s.items.length) ? `
+                <div class="flex items-start gap-3 text-sm text-neutral-700 pl-2 border-l-2 border-neutral-900/[0.09]">
+                  <span class="w-4 text-[10px] text-neutral-500 text-center tnum pt-0.5">${i + 1}</span>
+                  <span class="text-xs leading-relaxed">${s.items.map(it => `${escapeHtml(it.name)}${escapeHtml(it.reps)}回`).join('・')}</span>
+                </div>` : `
                 <div class="flex items-center gap-3 text-sm text-neutral-700 pl-2 border-l-2 border-neutral-900/[0.09]"${liftColorOf(ex.name) ? ` style="border-color:${liftColorOf(ex.name)}"` : ''}>
                   <span class="w-4 text-[10px] text-neutral-500 text-center tnum">${i + 1}</span>
                   <span class="font-bold tnum">${escapeHtml(s.weight)}kg <span class="font-normal text-xs text-neutral-500">×</span> ${escapeHtml(s.reps)}</span>
@@ -820,6 +868,26 @@ else if (target.mode === 'apply') { renderRecord(); lucide.createIcons(); openMe
 renderRecord();
 lucide.createIcons();
 }
+const circuitSetFrom = (items) => ({ id: generateUUID(), weight: '', reps: '', memo: '', items: items.map(it => ({ name: it.name, reps: it.reps })) });
+let circuitTarget = null;
+function openCircuitModal(name) {
+circuitTarget = name;
+const t = document.getElementById('circuit-modal-title');
+if (t) t.textContent = name + '：何セット実施しますか';
+const d = document.getElementById('circuit-modal-desc');
+if (d && CIRCUITS[name]) d.textContent = '1セットは ' + CIRCUITS[name].map(it => it.name + it.reps + '回').join('・') + ' です。記録画面で回数の変更や種目の削除ができます。';
+document.getElementById('circuit-modal').classList.remove('hidden');
+lucide.createIcons();
+}
+function closeCircuitModal() { circuitTarget = null; document.getElementById('circuit-modal').classList.add('hidden'); }
+function chooseCircuitSets(n) {
+const name = circuitTarget;
+closeCircuitModal();
+if (!name || !CIRCUITS[name]) return;
+exercises.push({ id: generateUUID(), name, circuit: true, sets: Array.from({ length: n }, () => circuitSetFrom(CIRCUITS[name])) });
+renderRecord();
+lucide.createIcons();
+}
 function templateSetsFor(name, clusterCount) {
 if (!BIG3_NAMES.includes(name)) return null;
 const setCount = clusterCount === 1 ? 1 : 2;
@@ -896,6 +964,7 @@ if (name === CUSTOM_OPTION) {
 name = (document.getElementById('add-exercise-custom').value || '').trim();
 if (!name) { openMessageModal('入力エラー', '種目名を入力してください。', 'error'); return;}
 }
+if (CIRCUITS[name]) { openCircuitModal(name); return; }
 if (BIG3_NAMES.includes(name)) { openDayTypeModal({ mode: 'add', name }, name); return; }
 exercises.push({ id: generateUUID(), name, sets: setsFromHistory(name)});
 renderRecord();
@@ -903,7 +972,22 @@ lucide.createIcons();
 }
 
 function removeExercise(exId) { exercises = exercises.filter(ex => ex.id!== exId); renderRecord(); lucide.createIcons();}
-function addSet(exId) { const ex = exercises.find(e => e.id === exId); if (ex) { ex.sets.push(createEmptySet()); renderRecord(); lucide.createIcons();}}
+function addSet(exId) {
+const ex = exercises.find(e => e.id === exId);
+if (!ex) return;
+const last = ex.sets[ex.sets.length - 1];
+if (last && Array.isArray(last.items) && last.items.length) ex.sets.push(circuitSetFrom(last.items));
+else if (ex.circuit && CIRCUITS[ex.name]) ex.sets.push(circuitSetFrom(CIRCUITS[ex.name]));
+else ex.sets.push(createEmptySet());
+renderRecord(); lucide.createIcons();
+}
+function removeCircuitItem(exId, setId, idx) {
+const ex = exercises.find(e => e.id === exId);
+const set = ex && ex.sets.find(s => s.id === setId);
+if (!set || !Array.isArray(set.items)) return;
+set.items.splice(idx, 1);
+renderRecord(); lucide.createIcons();
+}
 function removeSet(exId, setId) { const ex = exercises.find(e => e.id === exId); if (ex) { ex.sets = ex.sets.filter(s => s.id!== setId); renderRecord(); lucide.createIcons();}}
 
 function nextGroupMemo(ex, groupKey, src) {
@@ -971,6 +1055,25 @@ exercises.forEach(ex => {
 const isCustom = ex.name &&!EXERCISE_LIBRARY.includes(ex.name);
 let lastGroupKey = null;
 const setsHtml = ex.sets.map((set, i) => {
+if (Array.isArray(set.items) && set.items.length) {
+return `
+<div class="set-row rounded-2xl border border-neutral-900/[0.06] p-2" data-ex-id="${ex.id}" data-set-id="${set.id}" style="background:#f7f6f2; border-left: 3px solid rgba(24,24,32,0.12)">
+<div class="flex items-center gap-2 px-1 pb-1.5">
+<div class="font-black text-neutral-500 text-sm tnum">セット${i + 1}</div>
+<span class="flex-1"></span>
+<button onclick="removeSet('${ex.id}', '${set.id}')" class="p-1 text-neutral-500 hover:text-red-400 shrink-0"><i data-lucide="x" class="w-5 h-5"></i></button>
+</div>
+<div class="space-y-1">
+${set.items.map((it, j) => `
+<div class="flex items-center gap-2">
+<div class="flex-1 min-w-0 text-sm font-bold truncate">${escapeHtml(it.name)}</div>
+<input type="number" inputmode="numeric" data-ex-id="${ex.id}" data-set-id="${set.id}" data-item-idx="${j}" value="${escapeHtml(it.reps)}" class="update-circuit-item w-[3.6rem] sm:w-[4.5rem] p-2 text-center font-black bg-neutral-900/[0.04] border border-neutral-900/[0.09] rounded-xl focus:ring-2 focus:ring-[#2e3a5c]/40 shrink-0" />
+<span class="text-xs font-bold text-neutral-400 shrink-0">回</span>
+<button onclick="removeCircuitItem('${ex.id}', '${set.id}', ${j})" class="p-1 text-neutral-400 hover:text-red-400 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+</div>`).join('')}
+</div>
+</div>`;
+}
 const g = setGroupOf(set);
 let header = '';
 if (g && g.key !== lastGroupKey) {
@@ -1003,9 +1106,9 @@ ${BIG3_NAMES.includes(ex.name) ? `<button onclick="applyTemplate('${ex.id}')" cl
 </div>
 ${BIG3_NAMES.includes(ex.name) && ex.clusterSets ? `<div><span class="inline-block text-[11px] font-black px-2.5 py-1 rounded-full ${ex.clusterSets === 2 ? 'bg-[#2e3a5c] text-white' : 'bg-neutral-900/[0.06] text-neutral-500'}">${dayTypeLabel(ex.clusterSets)}（クラスター${ex.clusterSets}セット）</span></div>` : ''}
 <div class="space-y-2">
-<div class="flex text-[9px] font-black tracking-wider text-neutral-500 px-1 gap-2">
+${ex.sets.some(s => Array.isArray(s.items) && s.items.length) ? '' : `<div class="flex text-[9px] font-black tracking-wider text-neutral-500 px-1 gap-2">
 <div class="w-6 text-center">SET</div><div class="w-[4.2rem] sm:w-20 text-center">KG</div><div class="w-[3.6rem] sm:w-[4.5rem] text-center">REPS</div><div class="w-11 text-center">1RM</div><div class="flex-1 pl-1">MEMO</div>
-</div>
+</div>`}
 ${setsHtml}
 </div>
 <button onclick="addSet('${ex.id}')" class="w-full py-3 flex items-center justify-center gap-2 text-sm font-bold text-neutral-700 bg-neutral-900/[0.04] hover:bg-neutral-900/[0.07] rounded-2xl transition-all active:scale-[0.98]"><i data-lucide="plus" class="w-4 h-4"></i> セットを追加</button>
@@ -1021,7 +1124,7 @@ ${EXERCISE_LIBRARY.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</
 </select>
 <input type="text" id="add-exercise-custom" placeholder="種目名を入力" class="hidden w-full p-3 bg-white border border-neutral-900/[0.09] rounded-xl font-bold focus:ring-2 focus:ring-[#2e3a5c]/40" />
 <button onclick="addExerciseFromPicker()" class="w-full py-3.5 bg-neutral-900 text-white font-black rounded-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i data-lucide="plus" class="w-5 h-5"></i> この種目を追加</button>
-<p class="text-[11px] text-neutral-500">Big3（スクワット／ベンチプレス／デッドリフト）は、追加時に高強度デー（クラスター2セット）か軽強度デー（クラスター1セット）かを選び、申告MAX（未入力の種目は推定1RM）からアップとメインのテンプレートを自動入力します。それ以外の種目は前回のセット構成を引き継ぎます。</p>
+<p class="text-[11px] text-neutral-500">Big3（スクワット／ベンチプレス／デッドリフト）は、追加時に高強度デー（クラスター2セット）か軽強度デー（クラスター1セット）かを選び、申告MAX（未入力の種目は推定1RM）からアップとメインのテンプレートを自動入力します。サーキット3種は、追加時にセット数（1〜3）を選ぶと各種目と回数が自動入力されます。それ以外の種目は前回のセット構成を引き継ぎます。</p>
 </div>
 
 <div class="rounded-[1.75rem] p-5 bg-white border border-neutral-900/[0.08] space-y-3">
@@ -1038,9 +1141,9 @@ content.innerHTML = html;
 function saveLog() {
 const cleaned = exercises.map(ex => {
 let name = (ex.name || '').trim();
-const validSets = ex.sets.filter(s => s.weight!== '' || s.reps!== '');
+const validSets = ex.sets.filter(s => s.weight!== '' || s.reps!== '' || (Array.isArray(s.items) && s.items.length > 0));
 if (name === '' && validSets.length > 0) name = '名称未設定種目';
-return { id: ex.id, name, ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}), sets: validSets};
+return { id: ex.id, name, ...(ex.clusterSets === 1 || ex.clusterSets === 2 ? { clusterSets: ex.clusterSets } : {}), ...(ex.circuit === true ? { circuit: true } : {}), sets: validSets};
 }).filter(ex => ex.name!== '' && ex.sets.length > 0);
 
 if (!cleaned.length) { openMessageModal('入力エラー', '記録する内容がありません。（重量または回数を入力してください）', 'error'); return;}
@@ -1071,6 +1174,7 @@ const prompt = `あなたはNSCA-CSCS（ストレングス＆コンディショ�
 クライアントはクラスターセット法でトレーニングを行っています。メイン種目は「数レップごとに短い休息（レップ間休息）を挟むクラスター形式」で実施し、疲労を抑えながら高重量・高品質なレップを積み重ねることが狙いです。
 ログの見方：同一種目の連続したセットは、クラスターを構成する小セットとして解釈してください。メモ欄に休息時間やRPEなどが書かれている場合は、それも判断材料にしてください。
 各種目の clusterSets はその日のクラスターセット数です。2＝高強度デー（メイン2セットで追い込む日）、1＝軽強度デー（メイン1セットで意図的に量を抑えた日）です。軽強度デーは回復と技術維持が目的なので、セット数・総量が少ないことを否定的に評価せず、その日の目的に照らして評価してください。
+circuit が true の種目はサーキットトレーニングで、各セットの items が1周分の種目名と回数です。補助トレーニングとして扱ってください。
 
 
 ・日付: ${recordDate}
@@ -1170,6 +1274,11 @@ const disp = document.getElementById(`1rm-${e.target.dataset.setId}`);
 if (disp) disp.textContent = calculate1RM(set.weight, set.reps) || '—';
 }
 }
+} else if (e.target.matches('.update-circuit-item')) {
+const ex = exercises.find(x => x.id === e.target.dataset.exId);
+const set = ex && ex.sets.find(s => s.id === e.target.dataset.setId);
+const idx = parseInt(e.target.dataset.itemIdx, 10);
+if (set && Array.isArray(set.items) && set.items[idx]) set.items[idx].reps = e.target.value;
 } else if (e.target.matches('.ex-name-custom')) {
 const ex = exercises.find(x => x.id === e.target.dataset.exId);
 if (ex) ex.name = e.target.value;
