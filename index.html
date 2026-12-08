@@ -306,6 +306,11 @@
       ]
     };
     const CUSTOM_OPTION = '__custom__';
+    // 種目プルダウンは Big3＋サーキット3種の6個＋「その他個別種目」の7択。
+    // その他個別種目を選ぶと、個別種目（＋カスタム）のプルダウンに切り替わる。
+    const MAIN_MENU = ['スクワット', 'ベンチプレス', 'デッドリフト', '腕・肩サーキット', '体幹サーキット', 'レッグサーキット'];
+    const OTHER_OPTION = '__other__';
+    const INDIVIDUAL_EXERCISES = EXERCISE_LIBRARY.filter(n => !MAIN_MENU.includes(n));
 
     const generateUUID = () => {
       if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -823,11 +828,20 @@ changeView('RECORD');
 }
 
 function exerciseOptionsHtml(currentName) {
-const names = [...EXERCISE_LIBRARY];
-if (currentName &&!names.includes(currentName) && currentName!== '') names.unshift(currentName);
-const opts = names.map(n => `<option value="${escapeHtml(n)}" ${n === currentName? 'selected': ''}>${escapeHtml(n)}</option>`).join('');
 const isCustom = currentName &&!EXERCISE_LIBRARY.includes(currentName);
-return opts + `<option value="${CUSTOM_OPTION}" ${isCustom? 'selected': ''}>カスタム（自由入力）</option>`;
+let opts = '';
+if (currentName &&!MAIN_MENU.includes(currentName) &&!isCustom) {
+opts += `<option value="${escapeHtml(currentName)}" selected>${escapeHtml(currentName)}</option>`;
+}
+opts += MAIN_MENU.map(n => `<option value="${escapeHtml(n)}" ${n === currentName? 'selected': ''}>${escapeHtml(n)}</option>`).join('');
+opts += `<option value="${OTHER_OPTION}">その他個別種目</option>`;
+if (isCustom) opts += `<option value="${CUSTOM_OPTION}" selected>カスタム（自由入力）</option>`;
+return opts;
+}
+function individualOptionsHtml() {
+return '<option value="">種目を選択</option>' +
+INDIVIDUAL_EXERCISES.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('') +
+`<option value="${CUSTOM_OPTION}">カスタム（自由入力）</option>`;
 }
 
 const BIG3_NAMES = ['スクワット', 'ベンチプレス', 'デッドリフト'];
@@ -956,10 +970,21 @@ if (prev) return prev.ex.sets.map(s => ({ id: generateUUID(), weight: s.weight, 
 return Array.from({ length: 3}, createEmptySet);
 }
 
+function onAddMenuChange(sel) {
+const sub = document.getElementById('add-exercise-sub');
+const custom = document.getElementById('add-exercise-custom');
+if (sel.value === OTHER_OPTION) { if (sub) sub.classList.remove('hidden'); }
+else { if (sub) sub.classList.add('hidden'); if (custom) custom.classList.add('hidden'); }
+}
 function addExerciseFromPicker() {
 const sel = document.getElementById('add-exercise-select');
 if (!sel) return;
 let name = sel.value;
+if (name === OTHER_OPTION) {
+const sub = document.getElementById('add-exercise-sub');
+name = sub ? sub.value : '';
+if (!name) { openMessageModal('入力エラー', '種目を選択してください。', 'error'); return;}
+}
 if (name === CUSTOM_OPTION) {
 name = (document.getElementById('add-exercise-custom').value || '').trim();
 if (!name) { openMessageModal('入力エラー', '種目名を入力してください。', 'error'); return;}
@@ -1118,9 +1143,12 @@ ${setsHtml}
 html += `
 <div class="rounded-[1.75rem] p-4 sm:p-5 border-2 border-dashed border-neutral-900/20 bg-white space-y-3">
 <div class="text-sm font-black flex items-center gap-2"><i data-lucide="list-plus" class="w-5 h-5 text-[#2e3a5c]"></i> 種目を追加</div>
-<select id="add-exercise-select" onchange="document.getElementById('add-exercise-custom').classList.toggle('hidden', this.value!== '${CUSTOM_OPTION}')" class="w-full p-3 pr-9 bg-white border border-neutral-900/[0.09] rounded-xl font-black focus:ring-2 focus:ring-[#2e3a5c]/40" style="${selectStyle}">
-${EXERCISE_LIBRARY.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
-<option value="${CUSTOM_OPTION}">カスタム（自由入力）</option>
+<select id="add-exercise-select" onchange="onAddMenuChange(this)" class="w-full p-3 pr-9 bg-white border border-neutral-900/[0.09] rounded-xl font-black focus:ring-2 focus:ring-[#2e3a5c]/40" style="${selectStyle}">
+${MAIN_MENU.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
+<option value="${OTHER_OPTION}">その他個別種目</option>
+</select>
+<select id="add-exercise-sub" onchange="document.getElementById('add-exercise-custom').classList.toggle('hidden', this.value!== '${CUSTOM_OPTION}')" class="hidden w-full p-3 pr-9 bg-white border border-neutral-900/[0.09] rounded-xl font-black focus:ring-2 focus:ring-[#2e3a5c]/40" style="${selectStyle}">
+${individualOptionsHtml()}
 </select>
 <input type="text" id="add-exercise-custom" placeholder="種目名を入力" class="hidden w-full p-3 bg-white border border-neutral-900/[0.09] rounded-xl font-bold focus:ring-2 focus:ring-[#2e3a5c]/40" />
 <button onclick="addExerciseFromPicker()" class="w-full py-3.5 bg-neutral-900 text-white font-black rounded-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i data-lucide="plus" class="w-5 h-5"></i> この種目を追加</button>
@@ -1290,6 +1318,8 @@ recordContent.addEventListener('change', (e) => {
 if (e.target.matches('.ex-name-select')) {
 const ex = exercises.find(x => x.id === e.target.dataset.exId);
 if (!ex) return;
+if (e.target.value === OTHER_OPTION) { e.target.innerHTML = individualOptionsHtml(); return; }
+if (e.target.value === '') return;
 if (e.target.value === CUSTOM_OPTION) { if (EXERCISE_LIBRARY.includes(ex.name)) ex.name = ''; renderRecord(); lucide.createIcons(); const inp = recordContent.querySelector(`.ex-name-custom[data-ex-id="${ex.id}"]`); if (inp) inp.focus();}
 else { ex.name = e.target.value; delete ex.clusterSets; renderRecord(); lucide.createIcons(); if (BIG3_NAMES.includes(ex.name) && ex.sets.every(s => !parseFloat(s.weight) && !parseFloat(s.reps))) openDayTypeModal({ mode: 'rename', exId: ex.id }, ex.name); }
 } else if (e.target.matches('#record-date-input')) {
