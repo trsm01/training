@@ -1336,6 +1336,25 @@ if (e.target.value === OTHER_OPTION) { e.target.innerHTML = individualOptionsHtm
 if (e.target.value === '') return;
 if (e.target.value === CUSTOM_OPTION) { if (EXERCISE_LIBRARY.includes(ex.name)) ex.name = ''; renderRecord(); lucide.createIcons(); const inp = recordContent.querySelector(`.ex-name-custom[data-ex-id="${ex.id}"]`); if (inp) inp.focus();}
 else { ex.name = e.target.value; delete ex.clusterSets; renderRecord(); lucide.createIcons(); if (BIG3_NAMES.includes(ex.name) && ex.sets.every(s => !parseFloat(s.weight) && !parseFloat(s.reps))) openDayTypeModal({ mode: 'rename', exId: ex.id }, ex.name); }
+} else if (e.target.matches('.update-circuit-weight')) {
+// 入力した重量を、他セットの同種目の空欄にも入れる（入力済みの重量は上書きしない）
+const ex = exercises.find(x => x.id === e.target.dataset.exId);
+const set = ex && ex.sets.find(s => s.id === e.target.dataset.setId);
+const idx = parseInt(e.target.dataset.itemIdx, 10);
+const val = e.target.value;
+if (ex && set && Array.isArray(set.items) && set.items[idx] && val !== '') {
+const itemName = set.items[idx].name;
+ex.sets.forEach(s2 => {
+if (!Array.isArray(s2.items)) return;
+s2.items.forEach((it2, j2) => {
+if (it2.name === itemName && (it2.weight === undefined || it2.weight === null || it2.weight === '')) {
+it2.weight = val;
+const inp = recordContent.querySelector(`.update-circuit-weight[data-ex-id="${ex.id}"][data-set-id="${s2.id}"][data-item-idx="${j2}"]`);
+if (inp) inp.value = val;
+}
+});
+});
+}
 } else if (e.target.matches('#record-date-input')) {
 recordDate = e.target.value;
 }
