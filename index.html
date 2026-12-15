@@ -282,14 +282,14 @@
     // サーキット種目の定義（1セット＝1周分の種目と回数）
     const CIRCUITS = {
       '腕・肩サーキット': [
+        { name: 'チンニング', reps: 7 },
         { name: 'アームカール', reps: 12 },
         { name: 'リストカール', reps: 50 },
         { name: 'サイドレイズ', reps: 12 },
         { name: 'ショルダープレス', reps: 12 },
         { name: 'トライセプス', reps: 12 },
         { name: 'プルオーバー', reps: 12 },
-        { name: 'ベントオーバーロー', reps: 12 },
-        { name: 'チンニング', reps: 7 }
+        { name: 'ベントオーバーロー', reps: 12 }
       ],
       '体幹サーキット': [
         { name: 'ツイストシットアップ', reps: 20 },
@@ -886,13 +886,30 @@ renderRecord();
 lucide.createIcons();
 }
 const circuitSetFrom = (items) => ({ id: generateUUID(), weight: '', reps: '', memo: '', items: items.map(it => ({ name: it.name, reps: it.reps, ...(it.weight !== undefined && it.weight !== null && it.weight !== '' ? { weight: it.weight } : {}) })) });
+// 腕・肩サーキットは前回記録（直近の同サーキット1セット目）の重量・回数を引き継ぐ。体幹・レッグは定義通り。
+function circuitItemsFor(name) {
+const def = CIRCUITS[name];
+if (name !== '腕・肩サーキット') return def;
+const sessions = logs.filter(l => l.id !== editingLogId && (l.exercises || []).some(e => e.name === name && e.circuit)).sort((a, b) => new Date(b.date) - new Date(a.date));
+if (!sessions.length) return def;
+const prevEx = sessions[0].exercises.find(e => e.name === name && e.circuit);
+const firstSet = (prevEx.sets || []).find(s => Array.isArray(s.items) && s.items.length);
+if (!firstSet) return def;
+const prevByName = {};
+firstSet.items.forEach(it => { prevByName[it.name] = it; });
+return def.map(d => {
+const p = prevByName[d.name];
+if (!p) return d;
+return { name: d.name, reps: (p.reps !== undefined && p.reps !== null && p.reps !== '') ? p.reps : d.reps, ...(p.weight !== undefined && p.weight !== null && p.weight !== '' ? { weight: p.weight } : {}) };
+});
+}
 let circuitTarget = null;
 function openCircuitModal(name) {
 circuitTarget = name;
 const t = document.getElementById('circuit-modal-title');
 if (t) t.textContent = name + '：何セット実施しますか';
 const d = document.getElementById('circuit-modal-desc');
-if (d && CIRCUITS[name]) d.textContent = '1セットは ' + CIRCUITS[name].map(it => it.name + it.reps + '回').join('・') + ' です。記録画面で回数の変更や種目の削除ができます。';
+if (d && CIRCUITS[name]) d.textContent = '1セットは ' + circuitItemsFor(name).map(it => it.name + it.reps + '回').join('・') + ' です。記録画面で回数の変更や種目の削除ができます。';
 document.getElementById('circuit-modal').classList.remove('hidden');
 lucide.createIcons();
 }
@@ -901,7 +918,7 @@ function chooseCircuitSets(n) {
 const name = circuitTarget;
 closeCircuitModal();
 if (!name || !CIRCUITS[name]) return;
-exercises.push({ id: generateUUID(), name, circuit: true, ...(WEIGHTED_CIRCUITS.includes(name) ? { weighted: true } : {}), sets: Array.from({ length: n }, () => circuitSetFrom(CIRCUITS[name])) });
+exercises.push({ id: generateUUID(), name, circuit: true, ...(WEIGHTED_CIRCUITS.includes(name) ? { weighted: true } : {}), sets: Array.from({ length: n }, () => circuitSetFrom(circuitItemsFor(name))) });
 renderRecord();
 lucide.createIcons();
 }
@@ -1009,7 +1026,7 @@ const ex = exercises.find(e => e.id === exId);
 if (!ex) return;
 const last = ex.sets[ex.sets.length - 1];
 if (last && Array.isArray(last.items) && last.items.length) ex.sets.push(circuitSetFrom(last.items));
-else if (ex.circuit && CIRCUITS[ex.name]) ex.sets.push(circuitSetFrom(CIRCUITS[ex.name]));
+else if (ex.circuit && CIRCUITS[ex.name]) ex.sets.push(circuitSetFrom(circuitItemsFor(ex.name)));
 else ex.sets.push(createEmptySet());
 renderRecord(); lucide.createIcons();
 }
@@ -1161,7 +1178,7 @@ ${individualOptionsHtml()}
 </select>
 <input type="text" id="add-exercise-custom" placeholder="種目名を入力" class="hidden w-full p-3 bg-white border border-neutral-900/[0.09] rounded-xl font-bold focus:ring-2 focus:ring-[#2e3a5c]/40" />
 <button onclick="addExerciseFromPicker()" class="w-full py-3.5 bg-neutral-900 text-white font-black rounded-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i data-lucide="plus" class="w-5 h-5"></i> この種目を追加</button>
-<p class="text-[11px] text-neutral-500">Big3（スクワット／ベンチプレス／デッドリフト）は、追加時に高強度デー（クラスター2セット）か軽強度デー（クラスター1セット）かを選び、申告MAX（未入力の種目は推定1RM）からアップとメインのテンプレートを自動入力します。サーキット3種は、追加時にセット数（1〜3）を選ぶと各種目と回数が自動入力されます。それ以外の種目は前回のセット構成を引き継ぎます。</p>
+<p class="text-[11px] text-neutral-500">Big3（スクワット／ベンチプレス／デッドリフト）は、追加時に高強度デー（クラスター2セット）か軽強度デー（クラスター1セット）かを選び、申告MAX（未入力の種目は推定1RM）からアップとメインのテンプレートを自動入力します。サーキット3種は、追加時にセット数（1〜3）を選ぶと各種目と回数が自動入力されます（腕・肩サーキットは前回の重量・回数を引き継ぎます）。それ以外の種目は前回のセット構成を引き継ぎます。</p>
 </div>
 
 <div class="rounded-[1.75rem] p-5 bg-white border border-neutral-900/[0.08] space-y-3">
